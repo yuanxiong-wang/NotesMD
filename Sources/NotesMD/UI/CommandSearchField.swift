@@ -25,8 +25,6 @@ struct CommandSearchField: NSViewRepresentable {
         field.cell?.wraps = false
         field.cell?.isScrollable = true
         field.cell?.usesSingleLineMode = true
-        context.coordinator.field = field
-        context.coordinator.startMonitor()
         DispatchQueue.main.async {
             field.window?.makeKeyAndOrderFront(nil)
             field.window?.makeFirstResponder(field)
@@ -39,7 +37,6 @@ struct CommandSearchField: NSViewRepresentable {
         context.coordinator.onMove = onMove
         context.coordinator.onSubmit = onSubmit
         context.coordinator.onCancel = onCancel
-        context.coordinator.field = field
         if field.stringValue != text {
             field.stringValue = text
         }
@@ -48,45 +45,17 @@ struct CommandSearchField: NSViewRepresentable {
         }
     }
 
-    static func dismantleNSView(_ nsView: NSTextField, coordinator: Coordinator) {
-        coordinator.stopMonitor()
-    }
-
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var text: Binding<String>
         var onMove: (Int) -> Void
         var onSubmit: () -> Void
         var onCancel: () -> Void
-        weak var field: NSTextField?
-        private var monitor: Any?
 
         init(text: Binding<String>, onMove: @escaping (Int) -> Void, onSubmit: @escaping () -> Void, onCancel: @escaping () -> Void) {
             self.text = text
             self.onMove = onMove
             self.onSubmit = onSubmit
             self.onCancel = onCancel
-        }
-
-        func startMonitor() {
-            stopMonitor()
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let field = self.field, field.window?.isKeyWindow == true else {
-                    return event
-                }
-                guard let key = PaletteKey(event: event) else { return event }
-                switch key {
-                case .up: self.onMove(-1)
-                case .down: self.onMove(1)
-                case .submit: self.onSubmit()
-                case .cancel: self.onCancel()
-                }
-                return nil
-            }
-        }
-
-        func stopMonitor() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
         }
 
         func controlTextDidChange(_ obj: Notification) {
@@ -116,10 +85,6 @@ struct CommandSearchField: NSViewRepresentable {
             default:
                 return false
             }
-        }
-
-        deinit {
-            stopMonitor()
         }
     }
 }

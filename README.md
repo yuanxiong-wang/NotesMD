@@ -26,7 +26,6 @@ The main UI is the **side toolbar** and **command palette**. NotesMD does not in
 - Slash menu from the toolbar `/` button (`/title`, `/quote`, `/todo`, `/template`…)
 - Inline format bar only when text is selected
 - Quick Open (`⌘O`), table of contents, Templates folder
-- Optional as-you-type (`# ` `## ` `> ` `[] `) only if Accessibility can read the current line; otherwise it does nothing
 - Copy / convert Markdown, preview
 
 Paragraph styles go through Notes’ own Format menu (Title / Heading / Subheading / Body / Monostyled / lists / checklist / block quote), so they remain real Notes styles on every device.
@@ -61,13 +60,12 @@ NotesMD installs a background watcher so it starts when Apple Notes opens and qu
 | `⌘⇧M` | Toggle toolbar |
 | `⌘O` | Quick Open |
 | Toolbar `/` | Slash commands |
-| `#` `##` `>` `[]` + space | Optional, only if the current line is readable |
 
 ## How write-back works
 
 1. **Native Format menu** for Title, Heading, lists, checklist, quote — same commands you would click yourself.
 2. **Selection replace + paste** for richer Markdown (links, mixed inline styles, documents). HTML is placed on the clipboard and pasted into the current note.
-3. **AppleScript `set body`** only for “Convert Whole Note from Markdown”, and only when the note has no attachments.
+3. **AppleScript `set body`** only for “Convert Whole Note from Markdown”, and only when the note has no non-table attachments.
 
 Nothing is stored in a parallel library. There is no sync engine.
 

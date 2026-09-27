@@ -37,21 +37,6 @@ enum FormatActions {
         postKey(CGKeyCode(kVK_Escape), flags: [])
     }
 
-    static func typeText(_ text: String) {
-        let source = CGEventSource(stateID: .hidSystemState)
-        for ch in text.utf16 {
-            var char = ch
-            if let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true) {
-                down.keyboardSetUnicodeString(stringLength: 1, unicodeString: &char)
-                down.post(tap: .cghidEventTap)
-            }
-            if let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) {
-                up.keyboardSetUnicodeString(stringLength: 1, unicodeString: &char)
-                up.post(tap: .cghidEventTap)
-            }
-        }
-    }
-
     static func applyInline(_ style: NativeInlineStyle) {
         NotesBridge.activate()
         usleep(80_000)

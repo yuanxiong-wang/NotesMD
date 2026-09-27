@@ -1,12 +1,11 @@
-import NotesMDCore
 import SwiftUI
 
 struct SlashView: View {
     @ObservedObject var state: AppState
     @State private var selected = 0
 
-    private var matches: [SlashCommand] {
-        MarkdownTyping.slashCommands.filter { $0.matches(state.slashQuery) }
+    private var matches: [AppCommand] {
+        CommandCatalog.slash.filter { $0.matches(state.slashQuery) }
     }
 
     var body: some View {
@@ -34,7 +33,7 @@ struct SlashView: View {
                                 Image(systemName: command.symbol).frame(width: 18)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(command.title).font(.callout.weight(.medium))
-                                    Text("/\(command.token)  \(command.subtitle)")
+                                    Text("/\(command.slashToken ?? "")  \(command.subtitle)")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -44,7 +43,7 @@ struct SlashView: View {
                             .padding(.vertical, 6)
                             .background(index == selected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
                             .id(command.id)
-                            .onTapGesture { state.runSlash(command) }
+                            .onTapGesture { state.run(command) }
                         }
                     }
                     .padding(6)
@@ -82,6 +81,6 @@ struct SlashView: View {
 
     private func runSelected() {
         guard matches.indices.contains(selected) else { return }
-        state.runSlash(matches[selected])
+        state.run(matches[selected])
     }
 }

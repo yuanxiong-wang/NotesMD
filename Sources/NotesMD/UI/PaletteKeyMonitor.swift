@@ -8,25 +8,6 @@ enum PaletteKey: Equatable {
     case submit
     case cancel
 
-    init?(event: NSEvent) {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard !flags.contains(.command), !flags.contains(.option), !flags.contains(.control) else {
-            return nil
-        }
-        switch Int(event.keyCode) {
-        case Int(kVK_UpArrow), Int(kVK_PageUp):
-            self = .up
-        case Int(kVK_DownArrow), Int(kVK_PageDown):
-            self = .down
-        case Int(kVK_Return), Int(kVK_ANSI_KeypadEnter):
-            self = .submit
-        case Int(kVK_Escape):
-            self = .cancel
-        default:
-            return nil
-        }
-    }
-
     init?(keyCode: CGKeyCode, flags: CGEventFlags) {
         if flags.contains(.maskCommand) || flags.contains(.maskAlternate) || flags.contains(.maskControl) {
             return nil

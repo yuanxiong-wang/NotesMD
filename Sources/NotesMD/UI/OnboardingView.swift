@@ -18,7 +18,7 @@ struct OnboardingView: View {
                 }
             }
 
-            Text("Slash commands, caret following, and Markdown shortcuts need Accessibility. Without it, `/` and `##` are typed into Notes instead.")
+            Text("Keyboard shortcuts and the selection toolbar need Accessibility access to Apple Notes.")
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 10) {

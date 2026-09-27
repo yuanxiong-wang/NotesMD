@@ -1,5 +1,4 @@
 APP_NAME = NotesMD
-BUNDLE_ID = app.notesmd.companion
 DIST = dist
 APP = $(DIST)/$(APP_NAME).app
 CONTENTS = $(APP)/Contents
@@ -22,7 +21,6 @@ app: build
 	cp "$(BIN)" $(MACOS)/$(APP_NAME)
 	cp Info.plist $(CONTENTS)/Info.plist
 	@if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns $(RESOURCES)/AppIcon.icns; fi
-	@if [ -f Resources/AppIcon.png ]; then cp Resources/AppIcon.png $(RESOURCES)/AppIcon.png; fi
 	@if [ -f Resources/notesmd-watch.sh ]; then cp Resources/notesmd-watch.sh $(RESOURCES)/notesmd-watch.sh; chmod +x $(RESOURCES)/notesmd-watch.sh; fi
 	codesign --force --deep --sign - $(APP)
 	@echo "Built $(APP)"

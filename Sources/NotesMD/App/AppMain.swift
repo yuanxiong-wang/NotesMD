@@ -20,9 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let state = AppState()
     var overlay: OverlayController!
     var statusItem: NSStatusItem?
-    private var followTimer: Timer?
     private var workspaceObservers: [NSObjectProtocol] = []
-    private var launchWithNotesItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         overlay = OverlayController(state: state)
@@ -35,17 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotesLaunchPairing.installAgent()
         }
         observeNotesLifecycle()
-        followTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.overlay.tick()
-            }
-        }
         overlay.tick()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        followTimer?.invalidate()
-        state.hotkeys.stop()
         state.typing.stop()
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
@@ -98,7 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("Permissions…", action: #selector(openPermissions), key: nil))
         let pairing = menuItem("Launch with Apple Notes", action: #selector(toggleLaunchWithNotes), key: nil)
         pairing.state = NotesLaunchPairing.isEnabled ? .on : .off
-        launchWithNotesItem = pairing
         menu.addItem(pairing)
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit NotesMD", action: #selector(quit), key: "q", modifiers: [.command]))

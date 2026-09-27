@@ -5,8 +5,8 @@ struct PaletteView: View {
     @State private var query = ""
     @State private var selected = 0
 
-    private var matches: [PaletteCommand] {
-        PaletteCatalog.all.filter { $0.matches(query) }
+    private var matches: [AppCommand] {
+        CommandCatalog.palette.filter { $0.matches(query) }
     }
 
     var body: some View {
@@ -71,7 +71,7 @@ struct PaletteView: View {
         selected = (selected + delta + matches.count) % matches.count
     }
 
-    private func row(_ command: PaletteCommand, selected: Bool) -> some View {
+    private func row(_ command: AppCommand, selected: Bool) -> some View {
         HStack(spacing: 10) {
             Image(systemName: command.symbol)
                 .frame(width: 22)

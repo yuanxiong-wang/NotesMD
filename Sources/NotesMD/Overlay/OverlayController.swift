@@ -147,7 +147,7 @@ final class OverlayController {
 
     /// Sit beside the icon toolbar, never over the note body.
     private func accessoryFrame(size: NSSize, stacked: Bool) -> CGRect? {
-        guard let notes = NotesWindowTracker.frontNotesFrame()?.cocoaRect else { return nil }
+        guard let notes = NotesWindowTracker.frontNotesFrame() else { return nil }
         let screen = NSScreen.screens.first { $0.frame.intersects(notes) }?.visibleFrame
             ?? NSScreen.main?.visibleFrame
         guard let visible = screen else { return nil }
@@ -194,7 +194,7 @@ final class OverlayController {
 
     private func followNotesWindow() {
         var height: CGFloat = 640
-        if let notes = NotesWindowTracker.frontNotesFrame()?.cocoaRect {
+        if let notes = NotesWindowTracker.frontNotesFrame() {
             height = min(640, max(360, notes.height - 24))
         }
         let size = CGSize(width: 64, height: height)

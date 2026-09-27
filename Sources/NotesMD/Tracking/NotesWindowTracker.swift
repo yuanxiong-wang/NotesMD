@@ -1,13 +1,8 @@
 import AppKit
 import CoreGraphics
 
-struct NotesWindowFrame {
-    var cocoaRect: CGRect
-    var isOnScreen: Bool
-}
-
 enum NotesWindowTracker {
-    static func frontNotesFrame() -> NotesWindowFrame? {
+    static func frontNotesFrame() -> CGRect? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else {
             return nil
@@ -30,12 +25,12 @@ enum NotesWindowTracker {
         }
 
         guard let quartz = notesWindows.first else { return nil }
-        return NotesWindowFrame(cocoaRect: quartzToCocoa(quartz), isOnScreen: true)
+        return AXBridge.quartzToCocoa(quartz)
     }
 
     static func dockedToolbarFrame(toolbarSize: CGSize) -> CGRect? {
         guard let notes = frontNotesFrame() else { return nil }
-        let notesRect = notes.cocoaRect
+        let notesRect = notes
         let screen = NSScreen.screens.first { $0.frame.intersects(notesRect) } ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return nil }
 
@@ -54,15 +49,5 @@ enum NotesWindowTracker {
         }
 
         return CGRect(x: x, y: y, width: toolbarSize.width, height: toolbarSize.height)
-    }
-
-    private static func quartzToCocoa(_ rect: CGRect) -> CGRect {
-        let height = CGDisplayBounds(CGMainDisplayID()).height
-        return CGRect(
-            x: rect.origin.x,
-            y: height - rect.origin.y - rect.height,
-            width: rect.width,
-            height: rect.height
-        )
     }
 }

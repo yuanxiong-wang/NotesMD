@@ -88,76 +88,8 @@ enum AXBridge {
         didEnableEnhanced = true
     }
 
-    static func isSearchField(_ element: AXUIElement) -> Bool {
-        let r = role(element)
-        if r == "AXSearchField" { return true }
-        if r == "AXTextField" { return true }
-        let t = title(element).lowercased()
-        return t.contains("search") || t.contains("搜索")
-    }
-
-    static func isEditingNoteBody() -> Bool {
-        guard let focused = focusedElement() else { return true }
-        if isSearchField(focused) { return false }
-        let r = role(focused)
-        if r == "AXMenu" || r == "AXMenuItem" || r == "AXButton" { return false }
-        return true
-    }
-
-    static func focusedFrame() -> CGRect? {
-        guard let focused = focusedElement() else { return nil }
-        return cocoaFrame(of: focused)
-    }
-
     static func selectionBounds() -> CGRect? {
         boundsForSelectedRange(of: focusedElement())
-    }
-
-    static func caretAnchor() -> CGRect? {
-        if let focused = focusedElement(), !isSearchField(focused) {
-            if let bounds = boundsForSelectedRange(of: focused) {
-                if bounds.width < 3 {
-                    return CGRect(x: bounds.minX, y: bounds.minY, width: 14, height: max(bounds.height, 16))
-                }
-                return bounds
-            }
-        }
-        if let editor = editorFrame() {
-            return CGRect(x: editor.minX + 28, y: editor.maxY - 72, width: 14, height: 18)
-        }
-        return nil
-    }
-
-    static func editorFrame() -> CGRect? {
-        guard let app = notesElement() else { return nil }
-        let window: AXUIElement? = asElement(attribute(app, kAXFocusedWindowAttribute as String))
-            ?? (attribute(app, kAXWindowsAttribute as String) as? [AnyObject])?.compactMap(Self.asElement).first
-        guard let window else { return nil }
-
-        var best: CGRect?
-        var stack = children(window)
-        var seen = 0
-        while let el = stack.popLast(), seen < 280 {
-            seen += 1
-            let r = role(el)
-            if ["AXTextArea", "AXWebArea", "AXScrollArea", "AXGroup"].contains(r),
-               let frame = cocoaFrame(of: el),
-               frame.width > 280, frame.height > 180 {
-                let area = frame.width * frame.height
-                if best == nil || area > (best!.width * best!.height) {
-                    best = frame
-                }
-            }
-            stack.append(contentsOf: children(el))
-        }
-        if let best { return best }
-        guard let win = cocoaFrame(of: window) else { return nil }
-        return CGRect(
-            x: win.minX + win.width * 0.40,
-            y: win.minY + 56,
-            width: win.width * 0.58,
-            height: max(120, win.height - 80)
-        )
     }
 
     private static func boundsForSelectedRange(of element: AXUIElement?) -> CGRect? {
@@ -177,58 +109,12 @@ enum AXBridge {
         return nil
     }
 
-    static func linePrefixToCaret() -> String? {
-        guard let focused = focusedElement() else { return nil }
-        guard let value = stringAttribute(focused, kAXValueAttribute as String) else { return nil }
-        guard let range = cfRange(from: focused) else { return nil }
-        let ns = value as NSString
-        let caret = max(0, min(range.location, ns.length))
-        if caret == 0 { return "" }
-        let before = ns.substring(to: caret)
-        if let newline = before.lastIndex(of: "\n") {
-            return String(before[before.index(after: newline)...])
-        }
-        return before
-    }
-
-    static func cocoaFrame(of element: AXUIElement) -> CGRect? {
-        guard let pos = cgPoint(from: attribute(element, kAXPositionAttribute as String)),
-              let size = cgSize(from: attribute(element, kAXSizeAttribute as String)) else {
-            return nil
-        }
-        return quartzToCocoa(CGRect(origin: pos, size: size))
-    }
-
-    private static func cfRange(from element: AXUIElement) -> CFRange? {
-        guard let raw = attribute(element, kAXSelectedTextRangeAttribute as String) else { return nil }
-        var range = CFRange(location: 0, length: 0)
-        let ax = unsafeBitCast(raw, to: AXValue.self)
-        guard AXValueGetValue(ax, .cfRange, &range) else { return nil }
-        return range
-    }
-
     private static func cgRect(from raw: AnyObject?) -> CGRect? {
         guard let raw else { return nil }
         var rect = CGRect.zero
         let ax = unsafeBitCast(raw, to: AXValue.self)
         guard AXValueGetValue(ax, .cgRect, &rect) else { return nil }
         return rect
-    }
-
-    private static func cgPoint(from raw: AnyObject?) -> CGPoint? {
-        guard let raw else { return nil }
-        var point = CGPoint.zero
-        let ax = unsafeBitCast(raw, to: AXValue.self)
-        guard AXValueGetValue(ax, .cgPoint, &point) else { return nil }
-        return point
-    }
-
-    private static func cgSize(from raw: AnyObject?) -> CGSize? {
-        guard let raw else { return nil }
-        var size = CGSize.zero
-        let ax = unsafeBitCast(raw, to: AXValue.self)
-        guard AXValueGetValue(ax, .cgSize, &size) else { return nil }
-        return size
     }
 
     static func quartzToCocoa(_ rect: CGRect) -> CGRect {

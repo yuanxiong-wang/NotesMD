@@ -107,7 +107,6 @@ enum HTMLMarkdownRenderer {
         var index = 0
         var listStack: [String] = []
         var listItemOpen = false
-        var skipDepth = 0
 
         func skipUntilClose(_ name: String) {
             var depth = 1
@@ -124,10 +123,6 @@ enum HTMLMarkdownRenderer {
         while index < tokens.count {
             let token = tokens[index]
             index += 1
-            if skipDepth > 0 {
-                if case .close = token { skipDepth -= 1 }
-                continue
-            }
 
             switch token {
             case .open(let name, let attrs):

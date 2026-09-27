@@ -7,7 +7,6 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .library(name: "NotesMDCore", targets: ["NotesMDCore"]),
         .executable(name: "NotesMD", targets: ["NotesMD"])
     ],
     targets: [

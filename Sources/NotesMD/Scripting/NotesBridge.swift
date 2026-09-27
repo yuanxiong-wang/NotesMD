@@ -192,10 +192,6 @@ enum NotesBridge {
         }
     }
 
-    static func templates(from notes: [NoteHit]) -> [NoteHit] {
-        notes.filter { $0.folder == "Templates" || $0.folder == "模板" }
-    }
-
     struct MarkdownConversion {
         var source: String
         var html: String
@@ -220,11 +216,6 @@ enum NotesBridge {
         let html = NotesMarkdown.markdownToHTML(source)
         let preview = NotesMarkdown.htmlToMarkdown(html)
         return MarkdownConversion(source: source, html: html, preview: preview)
-    }
-
-    static func convertWholeNoteFromMarkdown(_ note: NoteRef) throws {
-        let prepared = try prepareWholeNoteConversion(note)
-        try setBody(id: note.id, html: prepared.html)
     }
 
     private static func runScript(_ source: String, timeout: TimeInterval = 8) throws -> String {

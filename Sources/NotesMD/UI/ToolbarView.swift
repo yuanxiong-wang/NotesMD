@@ -76,8 +76,8 @@ struct ToolbarView: View {
         ToolbarButton(id: id, symbol: symbol, title: title, action: action)
     }
 
-    private func cmd(_ id: String) -> PaletteCommand {
-        PaletteCatalog.all.first { $0.id == id }!
+    private func cmd(_ id: String) -> AppCommand {
+        CommandCatalog.all.first { $0.id == id }!
     }
 }
 

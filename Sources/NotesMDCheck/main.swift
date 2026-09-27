@@ -42,18 +42,6 @@ enum NotesMDCheck {
         let escaped = NotesMarkdown.markdownToHTML("use <script>alert(1)</script>")
         expect("escape html", !escaped.contains("<script>") && escaped.contains("&lt;script&gt;"), escaped)
 
-        expect("type title", MarkdownTyping.triggerAfterSpace(line: "# ")?.style == .title)
-        expect("type heading", MarkdownTyping.triggerAfterSpace(line: "## ")?.style == .heading)
-        expect("type quote", MarkdownTyping.triggerAfterSpace(line: "> ")?.style == .blockQuote)
-        expect("type check", MarkdownTyping.triggerAfterSpace(line: "[] ")?.style == .checklist)
-        expect("type cjk check", MarkdownTyping.triggerAfterSpace(line: "【】 ")?.style == .checklist)
-        expect("type code dots", MarkdownTyping.triggerAfterSpace(line: "··· ")?.style == .monostyled)
-        expect("type ordered", MarkdownTyping.triggerAfterSpace(line: "1. ")?.style == .numbered)
-        expect("type skip sentence", MarkdownTyping.triggerAfterSpace(line: "hello ") == nil)
-        expect("cjk link", MarkdownTyping.isCJKNoteLink("见》》"))
-        expect("slash line", MarkdownTyping.isSlashLine("/title"))
-        expect("not slash", !MarkdownTyping.isSlashLine("see /title"))
-
         let outline = MarkdownTyping.headings(inHTML: "<div><h1>A</h1></div><div><h2>B</h2></div>")
         expect("toc", outline.map(\.text) == ["A", "B"] && outline.map(\.level) == [1, 2], "\(outline)")
 

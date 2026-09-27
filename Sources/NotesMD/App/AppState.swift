@@ -22,18 +22,13 @@ final class AppState: ObservableObject {
     @Published var tocItems: [NoteHeading] = []
     @Published var templatePickerVisible = false
     @Published var noteIndex: [NoteHit] = []
-    @Published var templates: [NoteHit] = []
     @Published var isIndexing = false
     @Published var noteIndexError: String?
     @Published var selectionBounds: CGRect?
-    @Published var slashNeedsConsume = false
     @Published var status = "Waiting for Notes"
-    @Published var errorMessage: String?
-    @Published var lastAction = ""
     var onOverlayTick: (() -> Void)?
 
-    let hotkeys = HotkeyMonitor()
-    let typing = TypingMonitor()
+    let typing = KeyEventTap()
     private var timer: Timer?
     private var previewTimer: Timer?
     private var lastBodyStamp = ""
@@ -60,18 +55,15 @@ final class AppState: ObservableObject {
         paletteVisible || slashVisible || quickOpenVisible || templatePickerVisible
     }
 
+    var templates: [NoteHit] {
+        noteIndex.filter { $0.folder == "Templates" || $0.folder == "模板" }
+    }
+
     func start() {
         refreshPermissions()
         if !accessibilityTrusted {
             onboardingVisible = true
         }
-        hotkeys.onPalette = { [weak self] in self?.togglePalette() }
-        hotkeys.onSlash = { [weak self] in self?.toggleSlash() }
-        hotkeys.onToolbar = { [weak self] in self?.toggleToolbar() }
-        hotkeys.onQuickOpen = { [weak self] in self?.toggleQuickOpen() }
-        hotkeys.capturingKeys = { [weak self] in self?.isCapturingKeys == true }
-        hotkeys.start()
-
         typing.onPalette = { [weak self] in self?.togglePalette() }
         typing.onSlash = { [weak self] in self?.toggleSlash() }
         typing.onToolbar = { [weak self] in self?.toggleToolbar() }
@@ -82,6 +74,7 @@ final class AppState: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.tick()
+                self?.overlayNow()
             }
         }
         tick()
@@ -94,8 +87,6 @@ final class AppState: ObservableObject {
         if gained {
             typing.stop()
             typing.start()
-            hotkeys.stop()
-            hotkeys.start()
         }
     }
 
@@ -202,8 +193,8 @@ final class AppState: ObservableObject {
     }
 
     func syncInputFlags() {
-        typing.setPaletteCapturing(isCapturingKeys)
-        typing.setNotesFrontmost(notesFrontmost)
+        typing.paletteCapturing = isCapturingKeys
+        typing.notesFrontmost = notesFrontmost
     }
 
     func overlayNow() {
@@ -274,7 +265,7 @@ final class AppState: ObservableObject {
             overlayNow()
             return
         }
-        openSlash(query: "", consumeTypedSlash: false)
+        openSlash()
     }
 
     func toggleToolbar() {
@@ -298,9 +289,8 @@ final class AppState: ObservableObject {
         overlayNow()
     }
 
-    func openSlash(query: String, consumeTypedSlash: Bool = false) {
-        slashQuery = query
-        slashNeedsConsume = consumeTypedSlash
+    func openSlash() {
+        slashQuery = ""
         slashVisible = true
         paletteVisible = false
         quickOpenVisible = false
@@ -311,18 +301,15 @@ final class AppState: ObservableObject {
 
     func applyParagraph(_ style: NativeParagraphStyle) {
         FormatActions.applyParagraph(style)
-        lastAction = style.englishMenuName
     }
 
     func applyInline(_ style: NativeInlineStyle) {
         FormatActions.applyInline(style)
-        lastAction = style.englishMenuName
     }
 
-    func run(_ command: PaletteCommand) {
-        errorMessage = nil
-        lastAction = command.title
+    func run(_ command: AppCommand) {
         paletteVisible = false
+        slashVisible = false
 
         switch command.kind {
         case .paragraph(let style):
@@ -346,38 +333,18 @@ final class AppState: ObservableObject {
         case .quickOpen:
             quickOpenVisible = true
             refreshNoteIndexIfNeeded()
+            NSApp.activate()
         case .toc:
             tocVisible = true
             refreshTOC()
-        }
-        syncInputFlags()
-        overlayNow()
-    }
-
-    func runSlash(_ command: SlashCommand) {
-        slashVisible = false
-        syncInputFlags()
-        consumeSlashToken()
-        lastAction = command.title
-        switch command.kind {
-        case .paragraph(let style):
-            applyParagraph(style)
-        case .inline(let style):
-            applyInline(style)
         case .datetime:
             insertDateTime()
         case .templates:
             templatePickerVisible = true
             refreshNoteIndexIfNeeded()
             NSApp.activate()
-        case .toc:
-            tocVisible = true
-            refreshTOC()
-        case .quickOpen:
-            quickOpenVisible = true
-            refreshNoteIndexIfNeeded()
-            NSApp.activate()
         }
+        syncInputFlags()
         overlayNow()
     }
 
@@ -580,7 +547,6 @@ final class AppState: ObservableObject {
     func refreshNoteIndexIfNeeded() {
         if isIndexing { return }
         if let lastIndexAt, Date().timeIntervalSince(lastIndexAt) < 40, !noteIndex.isEmpty {
-            templates = NotesBridge.templates(from: noteIndex)
             return
         }
         isIndexing = true
@@ -590,7 +556,6 @@ final class AppState: ObservableObject {
                 let hits = try NotesBridge.listNotes()
                 Task { @MainActor in
                     self.noteIndex = hits
-                    self.templates = NotesBridge.templates(from: hits)
                     self.noteIndexError = nil
                     self.lastIndexAt = Date()
                     self.isIndexing = false
@@ -605,33 +570,12 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func consumeSlashToken() {
-        guard slashNeedsConsume else {
-            NotesBridge.activate()
-            usleep(40_000)
-            return
-        }
-        slashNeedsConsume = false
-        NotesBridge.activate()
-        usleep(50_000)
-        FormatActions.selectToLineStart()
-        usleep(35_000)
-        let text = AXBridge.selectedText()
-        if MarkdownTyping.isSlashLine(text) || text.hasSuffix("/") {
-            FormatActions.deleteSelection()
-            usleep(30_000)
-        } else {
-            FormatActions.collapseToEnd()
-        }
-    }
-
     private func present(_ error: Error) {
-        errorMessage = error.localizedDescription
         status = error.localizedDescription
     }
 }
 
-struct PaletteCommand: Identifiable {
+struct AppCommand: Identifiable {
     enum Kind {
         case paragraph(NativeParagraphStyle)
         case inline(NativeInlineStyle)
@@ -644,50 +588,60 @@ struct PaletteCommand: Identifiable {
         case permissions
         case quickOpen
         case toc
+        case datetime
+        case templates
     }
 
     var id: String
+    var slashToken: String? = nil
     var title: String
     var subtitle: String
     var shortcut: String
     var symbol: String
     var kind: Kind
     var keywords: [String]
+    var palette = true
 
     func matches(_ query: String) -> Bool {
         if query.isEmpty { return true }
         let q = query.lowercased()
-        return title.lowercased().contains(q)
+        return slashToken?.lowercased().contains(q) == true
+            || title.lowercased().contains(q)
             || subtitle.lowercased().contains(q)
             || keywords.contains { $0.lowercased().contains(q) }
     }
 }
 
-enum PaletteCatalog {
-    static let all: [PaletteCommand] = [
-        PaletteCommand(id: "expand", title: "Expand Markdown", subtitle: "Convert the selection or current line using Notes styles", shortcut: "", symbol: "sparkles", kind: .expand, keywords: ["markdown", "convert", "展开"]),
-        PaletteCommand(id: "open", title: "Quick Open", subtitle: "Jump to a note", shortcut: "⌘O", symbol: "magnifyingglass", kind: .quickOpen, keywords: ["goto", "search", "搜索"]),
-        PaletteCommand(id: "toc", title: "Table of Contents", subtitle: "Headings in the current note", shortcut: "", symbol: "list.bullet.indent", kind: .toc, keywords: ["outline", "目录"]),
-        PaletteCommand(id: "sel", title: "Convert Selection from Markdown", subtitle: "Paste formatted HTML back into the same note", shortcut: "", symbol: "arrow.triangle.2.circlepath", kind: .convertSelection, keywords: ["paste", "html"]),
-        PaletteCommand(id: "note", title: "Convert Whole Note from Markdown", subtitle: "Replaces the note body. Skips notes with attachments.", shortcut: "", symbol: "doc.badge.gearshape", kind: .convertNote, keywords: ["full", "body"]),
-        PaletteCommand(id: "copy", title: "Copy Note as Markdown", subtitle: "Leaves the original note untouched", shortcut: "", symbol: "doc.on.clipboard", kind: .copyMarkdown, keywords: ["export"]),
-        PaletteCommand(id: "preview", title: "Toggle Markdown Preview", subtitle: "Read-only view of the current note", shortcut: "", symbol: "sidebar.right", kind: .preview, keywords: ["preview"]),
-        PaletteCommand(id: "title", title: "Title", subtitle: "# + space · 格式 → 标题", shortcut: "", symbol: "textformat.size.larger", kind: .paragraph(.title), keywords: ["h1", "标题"]),
-        PaletteCommand(id: "h2", title: "Heading", subtitle: "## + space · 格式 → 小标题", shortcut: "", symbol: "textformat", kind: .paragraph(.heading), keywords: ["h2", "小标题"]),
-        PaletteCommand(id: "h3", title: "Subheading", subtitle: "### + space · 格式 → 副标题", shortcut: "", symbol: "textformat.subscript", kind: .paragraph(.subheading), keywords: ["h3", "副标题"]),
-        PaletteCommand(id: "body", title: "Body", subtitle: "格式 → 正文", shortcut: "", symbol: "text.alignleft", kind: .paragraph(.body), keywords: ["正文"]),
-        PaletteCommand(id: "mono", title: "Monostyled", subtitle: "``` + space", shortcut: "", symbol: "chevron.left.forwardslash.chevron.right", kind: .paragraph(.monostyled), keywords: ["code", "等宽"]),
-        PaletteCommand(id: "quote", title: "Block Quote", subtitle: "> + space", shortcut: "", symbol: "text.quote", kind: .paragraph(.blockQuote), keywords: ["引用"]),
-        PaletteCommand(id: "ul", title: "Bulleted List", subtitle: "- + space", shortcut: "", symbol: "list.bullet", kind: .paragraph(.bulleted), keywords: ["ul"]),
-        PaletteCommand(id: "ol", title: "Numbered List", subtitle: "1. + space", shortcut: "", symbol: "list.number", kind: .paragraph(.numbered), keywords: ["ol"]),
-        PaletteCommand(id: "dash", title: "Dashed List", subtitle: "格式 → 短划线列表", shortcut: "", symbol: "list.dash", kind: .paragraph(.dashed), keywords: ["dash"]),
-        PaletteCommand(id: "check", title: "Checklist", subtitle: "[] + space", shortcut: "", symbol: "checklist", kind: .paragraph(.checklist), keywords: ["todo", "核对"]),
-        PaletteCommand(id: "bold", title: "Bold", subtitle: "⌘B", shortcut: "⌘B", symbol: "bold", kind: .inline(.bold), keywords: ["粗体"]),
-        PaletteCommand(id: "italic", title: "Italic", subtitle: "⌘I", shortcut: "⌘I", symbol: "italic", kind: .inline(.italic), keywords: ["斜体"]),
-        PaletteCommand(id: "strike", title: "Strikethrough", subtitle: "格式 → 删除线", shortcut: "", symbol: "strikethrough", kind: .inline(.strikethrough), keywords: ["删除线"]),
-        PaletteCommand(id: "mark", title: "Highlight", subtitle: "格式 → 高亮标记", shortcut: "", symbol: "highlighter", kind: .inline(.highlight), keywords: ["高亮"]),
-        PaletteCommand(id: "link", title: "Add Link", subtitle: "⌘K", shortcut: "⌘K", symbol: "link", kind: .inline(.link), keywords: ["链接"]),
-        PaletteCommand(id: "bar", title: "Toggle Toolbar", subtitle: "Dock next to Notes", shortcut: "⌘⇧M", symbol: "menubar.dock.rectangle", kind: .toggleToolbar, keywords: ["overlay"]),
-        PaletteCommand(id: "perm", title: "Permissions", subtitle: "Accessibility and Automation", shortcut: "", symbol: "lock.shield", kind: .permissions, keywords: ["tcc"])
+enum CommandCatalog {
+    static let all: [AppCommand] = [
+        AppCommand(id: "expand", title: "Expand Markdown", subtitle: "Convert the selection or current line using Notes styles", shortcut: "", symbol: "sparkles", kind: .expand, keywords: ["markdown", "convert", "展开"]),
+        AppCommand(id: "open", slashToken: "open", title: "Quick Open", subtitle: "Jump to a note", shortcut: "⌘O", symbol: "magnifyingglass", kind: .quickOpen, keywords: ["goto", "jump", "search", "搜索"]),
+        AppCommand(id: "toc", slashToken: "toc", title: "Table of Contents", subtitle: "Headings in the current note", shortcut: "", symbol: "list.bullet.indent", kind: .toc, keywords: ["outline", "目录"]),
+        AppCommand(id: "sel", title: "Convert Selection from Markdown", subtitle: "Paste formatted HTML back into the same note", shortcut: "", symbol: "arrow.triangle.2.circlepath", kind: .convertSelection, keywords: ["paste", "html"]),
+        AppCommand(id: "note", title: "Convert Whole Note from Markdown", subtitle: "Replaces the note body. Skips non-table attachments.", shortcut: "", symbol: "doc.badge.gearshape", kind: .convertNote, keywords: ["full", "body"]),
+        AppCommand(id: "copy", title: "Copy Note as Markdown", subtitle: "Leaves the original note untouched", shortcut: "", symbol: "doc.on.clipboard", kind: .copyMarkdown, keywords: ["export"]),
+        AppCommand(id: "preview", title: "Toggle Markdown Preview", subtitle: "Read-only view of the current note", shortcut: "", symbol: "sidebar.right", kind: .preview, keywords: ["preview"]),
+        AppCommand(id: "title", slashToken: "title", title: "Title", subtitle: "# + space · 格式 → 标题", shortcut: "", symbol: "textformat.size.larger", kind: .paragraph(.title), keywords: ["h1", "标题"]),
+        AppCommand(id: "h2", slashToken: "heading", title: "Heading", subtitle: "## + space · 格式 → 小标题", shortcut: "", symbol: "textformat", kind: .paragraph(.heading), keywords: ["h2", "小标题"]),
+        AppCommand(id: "h3", slashToken: "subheading", title: "Subheading", subtitle: "### + space · 格式 → 副标题", shortcut: "", symbol: "textformat.subscript", kind: .paragraph(.subheading), keywords: ["h3", "副标题"]),
+        AppCommand(id: "body", slashToken: "body", title: "Body", subtitle: "格式 → 正文", shortcut: "", symbol: "text.alignleft", kind: .paragraph(.body), keywords: ["正文"]),
+        AppCommand(id: "mono", slashToken: "code", title: "Monostyled", subtitle: "``` + space", shortcut: "", symbol: "chevron.left.forwardslash.chevron.right", kind: .paragraph(.monostyled), keywords: ["mono", "等宽"]),
+        AppCommand(id: "quote", slashToken: "quote", title: "Block Quote", subtitle: "> + space", shortcut: "", symbol: "text.quote", kind: .paragraph(.blockQuote), keywords: ["引用"]),
+        AppCommand(id: "ul", slashToken: "bullet", title: "Bulleted List", subtitle: "- + space", shortcut: "", symbol: "list.bullet", kind: .paragraph(.bulleted), keywords: ["ul", "list"]),
+        AppCommand(id: "ol", slashToken: "number", title: "Numbered List", subtitle: "1. + space", shortcut: "", symbol: "list.number", kind: .paragraph(.numbered), keywords: ["ol"]),
+        AppCommand(id: "dash", slashToken: "dash", title: "Dashed List", subtitle: "格式 → 短划线列表", shortcut: "", symbol: "list.dash", kind: .paragraph(.dashed), keywords: ["dashed"]),
+        AppCommand(id: "check", slashToken: "todo", title: "Checklist", subtitle: "[] + space", shortcut: "", symbol: "checklist", kind: .paragraph(.checklist), keywords: ["check", "todo", "核对"]),
+        AppCommand(id: "bold", slashToken: "bold", title: "Bold", subtitle: "⌘B", shortcut: "⌘B", symbol: "bold", kind: .inline(.bold), keywords: ["粗体"]),
+        AppCommand(id: "italic", slashToken: "italic", title: "Italic", subtitle: "⌘I", shortcut: "⌘I", symbol: "italic", kind: .inline(.italic), keywords: ["斜体"]),
+        AppCommand(id: "strike", title: "Strikethrough", subtitle: "格式 → 删除线", shortcut: "", symbol: "strikethrough", kind: .inline(.strikethrough), keywords: ["删除线"]),
+        AppCommand(id: "mark", title: "Highlight", subtitle: "格式 → 高亮标记", shortcut: "", symbol: "highlighter", kind: .inline(.highlight), keywords: ["高亮"]),
+        AppCommand(id: "link", slashToken: "link", title: "Add Link", subtitle: "⌘K", shortcut: "⌘K", symbol: "link", kind: .inline(.link), keywords: ["链接"]),
+        AppCommand(id: "datetime", slashToken: "datetime", title: "Insert date & time", subtitle: "当前日期时间", shortcut: "", symbol: "calendar", kind: .datetime, keywords: ["date", "time", "now"], palette: false),
+        AppCommand(id: "template", slashToken: "template", title: "Insert template", subtitle: "Templates / 模板 folder", shortcut: "", symbol: "doc.badge.plus", kind: .templates, keywords: ["tpl", "模板"], palette: false),
+        AppCommand(id: "bar", title: "Toggle Toolbar", subtitle: "Dock next to Notes", shortcut: "⌘⇧M", symbol: "menubar.dock.rectangle", kind: .toggleToolbar, keywords: ["overlay"]),
+        AppCommand(id: "perm", title: "Permissions", subtitle: "Accessibility and Automation", shortcut: "", symbol: "lock.shield", kind: .permissions, keywords: ["tcc"])
     ]
+
+    static let palette = all.filter(\.palette)
+    static let slash = all.filter { $0.slashToken != nil }
 }

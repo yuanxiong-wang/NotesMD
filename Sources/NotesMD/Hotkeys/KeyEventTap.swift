@@ -17,6 +17,10 @@ final class KeyEventTap {
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
 
+    var isTyping: Bool {
+        ProcessInfo.processInfo.systemUptime - lastEditUptime < 2.0
+    }
+
     @discardableResult
     func start() -> Bool {
         stop()
