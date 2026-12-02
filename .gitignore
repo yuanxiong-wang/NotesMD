@@ -4,3 +4,13 @@ dist/
 *.xcodeproj/xcuserdata/
 .DS_Store
 Resources/AppIcon.iconset/
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision

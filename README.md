@@ -69,9 +69,19 @@ NotesMD installs a background watcher so it starts when Apple Notes opens and qu
 
 Nothing is stored in a parallel library. There is no sync engine.
 
+## Privacy and security
+
+- NotesMD runs locally. It has no network client, analytics, telemetry, account system, or cloud backend.
+- Accessibility is used to follow the Notes window, selection, keyboard shortcuts, and Format menu. Apple Events are used to read or update the note selected in Notes.
+- Rich paste temporarily puts converted note content on the macOS clipboard, pastes it, then restores the previous clipboard contents.
+- Whole-note conversion uses uniquely named temporary HTML and AppleScript files and removes them when the operation finishes. NotesMD does not keep a second copy of your notes.
+- **Launch with Apple Notes** creates `~/Library/LaunchAgents/app.notesmd.notewatcher.plist` plus an empty local state file. Neither contains note content.
+
+Do not add credentials, signing keys, provisioning profiles, or personal configuration to the repository. Common local secret and signing files are excluded by `.gitignore`.
+
 ## Uninstall
 
-Quit NotesMD and delete `NotesMD.app`. Existing notes are untouched.
+Turn off **Launch with Apple Notes**, quit NotesMD, then delete `NotesMD.app`. Existing notes are untouched.
 
 ## Project layout
 
