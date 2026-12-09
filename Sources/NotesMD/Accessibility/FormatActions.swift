@@ -125,34 +125,7 @@ enum FormatActions {
     }
 }
 
-struct PasteboardBackup {
-    var items: [[String: Data]]
-
-    func restore(to pasteboard: NSPasteboard) {
-        pasteboard.clearContents()
-        for item in items {
-            pasteboard.declareTypes(item.keys.map { NSPasteboard.PasteboardType($0) }, owner: nil)
-            for (type, data) in item {
-                pasteboard.setData(data, forType: NSPasteboard.PasteboardType(type))
-            }
-        }
-    }
-}
-
 extension NSPasteboard {
-    func backup() -> PasteboardBackup {
-        let items: [[String: Data]] = (pasteboardItems ?? []).map { item in
-            var dict: [String: Data] = [:]
-            for type in item.types {
-                if let data = item.data(forType: type) {
-                    dict[type.rawValue] = data
-                }
-            }
-            return dict
-        }
-        return PasteboardBackup(items: items)
-    }
-
     func writeHTML(_ html: String) {
         let document = """
         <html><head><meta charset="utf-8"></head><body>\(html)</body></html>

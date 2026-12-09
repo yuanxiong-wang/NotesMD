@@ -15,6 +15,8 @@ build:
 
 test:
 	swift run --configuration debug notesmd-check
+	swiftc Sources/NotesMD/Accessibility/PasteboardBackup.swift Checks/PasteboardCheck.swift -o .build/pasteboard-check
+	.build/pasteboard-check
 
 app: build
 	mkdir -p $(MACOS) $(RESOURCES)
