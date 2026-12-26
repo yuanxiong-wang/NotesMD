@@ -35,12 +35,12 @@ enum NotesLaunchPairing {
         <plist version="1.0">
         <dict>
             <key>Label</key>
-            <string>\(agentLabel)</string>
+            <string>\(xmlEscape(agentLabel))</string>
             <key>ProgramArguments</key>
             <array>
                 <string>/bin/zsh</string>
-                <string>\(script)</string>
-                <string>\(appPath)</string>
+                <string>\(xmlEscape(script))</string>
+                <string>\(xmlEscape(appPath))</string>
             </array>
             <key>RunAtLoad</key>
             <true/>
@@ -78,5 +78,14 @@ enum NotesLaunchPairing {
             atPath: dir.appendingPathComponent("skip-autolaunch").path,
             contents: Data()
         )
+    }
+
+    static func xmlEscape(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
     }
 }

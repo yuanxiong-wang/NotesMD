@@ -24,6 +24,7 @@ enum NotesBridgeError: LocalizedError {
     case hasAttachments
     case scripting(String)
     case timeout
+    case noteChanged
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +34,7 @@ enum NotesBridgeError: LocalizedError {
         case .hasAttachments: return "This note has a non-table attachment. Convert a selection instead of replacing the whole note."
         case .scripting(let message): return message
         case .timeout: return "Notes did not respond in time."
+        case .noteChanged: return "The selected note changed. Run the command again."
         }
     }
 }

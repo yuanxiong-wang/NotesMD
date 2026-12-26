@@ -32,6 +32,8 @@ enum NotesMDCheck {
 
         expect("plan heading", MarkdownPlanner.plan(for: "## Hello") == .applyParagraph(.heading, replacement: "Hello"))
         expect("plan bold", MarkdownPlanner.plan(for: "**Hello**") == .applyInline(.bold, replacement: "Hello"))
+        expect("plan unchecked task", MarkdownPlanner.plan(for: "- [ ] Buy milk") == .applyChecklist(replacement: "Buy milk", checked: false))
+        expect("plan checked task", MarkdownPlanner.plan(for: "- [x] Done") == .applyChecklist(replacement: "Done", checked: true))
 
         if case .pasteHTML(let html) = MarkdownPlanner.plan(for: "# Title\n\n**bold**\n") {
             expect("plan document", html.contains("<h1>Title</h1>") && html.contains("<b>bold</b>"))
@@ -42,8 +44,23 @@ enum NotesMDCheck {
         let escaped = NotesMarkdown.markdownToHTML("use <script>alert(1)</script>")
         expect("escape html", !escaped.contains("<script>") && escaped.contains("&lt;script&gt;"), escaped)
 
+        expect("unescape keeps encoded lt", NotesMarkdown.unescapeHTML("&amp;lt;") == "&lt;")
+        expect("unescape amp last", NotesMarkdown.unescapeHTML("A &amp; B") == "A & B")
+
+        let blockedLink = NotesMarkdown.markdownToHTML("[click](javascript:alert(1))")
+        expect("javascript link blocked", blockedLink.contains("href=\"#\"") && !blockedLink.contains("javascript:"), blockedLink)
+        let safeLink = NotesMarkdown.markdownToHTML("[Notes](https://example.com)")
+        expect("https link kept", safeLink.contains("href=\"https://example.com\""), safeLink)
+        let blockedImage = NotesMarkdown.markdownToHTML("![x](javascript:alert(1))")
+        expect("javascript image blocked", blockedImage.contains("src=\"#\"") && !blockedImage.contains("javascript:"), blockedImage)
+
         let outline = MarkdownTyping.headings(inHTML: "<div><h1>A</h1></div><div><h2>B</h2></div>")
         expect("toc", outline.map(\.text) == ["A", "B"] && outline.map(\.level) == [1, 2], "\(outline)")
+        let duplicate = MarkdownTyping.headings(inHTML: "<div><h1>Same</h1></div><div><h1>Same</h1></div>")
+        expect("toc duplicate ids", Set(duplicate.map(\.id)).count == 2, "\(duplicate.map(\.id))")
+
+        expect("heading aliases include Japanese", NativeParagraphStyle.heading.menuAliases.contains("見出し"))
+        expect("title aliases include Traditional Chinese", NativeParagraphStyle.title.menuAliases.contains("標題"))
 
         let tableMD = """
         | Name | Qty |

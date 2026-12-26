@@ -38,6 +38,11 @@ final class AppState: ObservableObject {
     private var lastPreviewHTML = ""
     private var previewRefreshInFlight = false
     private var previewGeneration = 0
+    private var peekInFlight = false
+    private var peekGeneration = 0
+    private var tocGeneration = 0
+    private var tickInProgress = false
+    private var commandInFlight = false
 
     var showsFollowUI: Bool {
         notesRunning
@@ -110,6 +115,9 @@ final class AppState: ObservableObject {
     }
 
     func tick() {
+        if tickInProgress { return }
+        tickInProgress = true
+        defer { tickInProgress = false }
         let now = Date()
         publish(\.notesRunning, NotesBridge.isRunning)
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -151,25 +159,39 @@ final class AppState: ObservableObject {
         let peekInterval: TimeInterval = (previewVisible || tocVisible) ? 2 : 8
         guard now.timeIntervalSince(lastPeekAt) > peekInterval else { return }
         lastPeekAt = now
+        peekSelectionAsync()
+    }
 
-        do {
-            let note = try NotesBridge.peekSelection()
-            setCurrentNote(note)
-            publish(\.status, "\(note.folder) · \(note.name)")
-            if previewVisible { refreshPreviewAsync() }
-            if tocVisible, lastBodyStamp != note.id + note.modified {
-                lastBodyStamp = note.id + note.modified
-                refreshTOC()
+    private func peekSelectionAsync() {
+        guard !peekInFlight else { return }
+        peekInFlight = true
+        peekGeneration += 1
+        let generation = peekGeneration
+        DispatchQueue.global(qos: .utility).async {
+            let result = Result { try NotesBridge.peekSelection() }
+            Task { @MainActor in
+                self.peekInFlight = false
+                guard self.peekGeneration == generation else { return }
+                switch result {
+                case .success(let note):
+                    self.setCurrentNote(note)
+                    self.publish(\.status, "\(note.folder) · \(note.name)")
+                    if self.previewVisible { self.refreshPreviewAsync() }
+                    if self.tocVisible, self.lastBodyStamp != note.id + note.modified {
+                        self.lastBodyStamp = note.id + note.modified
+                        self.refreshTOC()
+                    }
+                case .failure(NotesBridgeError.noSelection):
+                    self.setCurrentNote(nil)
+                    self.publish(\.selectedText, "")
+                    self.publish(\.selectionBounds, nil)
+                    self.publish(\.status, "Select a note in Notes")
+                case .failure(NotesBridgeError.timeout):
+                    self.publish(\.status, "Notes is busy…")
+                case .failure(let error):
+                    self.publish(\.status, error.localizedDescription)
+                }
             }
-        } catch NotesBridgeError.noSelection {
-            setCurrentNote(nil)
-            publish(\.selectedText, "")
-            publish(\.selectionBounds, nil)
-            publish(\.status, "Select a note in Notes")
-        } catch NotesBridgeError.timeout {
-            publish(\.status, "Notes is busy…")
-        } catch {
-            publish(\.status, error.localizedDescription)
         }
     }
 
@@ -215,6 +237,7 @@ final class AppState: ObservableObject {
 
     func hideQuickOpen() {
         quickOpenVisible = false
+        syncInputFlags()
         overlayNow()
     }
 
@@ -232,6 +255,7 @@ final class AppState: ObservableObject {
 
     func hideTemplates() {
         templatePickerVisible = false
+        syncInputFlags()
         overlayNow()
     }
 
@@ -349,24 +373,24 @@ final class AppState: ObservableObject {
     }
 
     func expandMarkdown() {
-        let selected = AXBridge.selectedText()
-        let target: String
-        if !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            target = selected
-        } else if let note = currentNote {
-            do {
-                target = try NotesBridge.plaintext(of: note.id)
-            } catch {
-                present(error)
-                return
-            }
-        } else {
-            present(NotesBridgeError.noSelection)
+        NotesBridge.activate()
+        FormatActions.pause(40_000)
+        let hadSelection = !AXBridge.selectedText().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !hadSelection {
+            FormatActions.selectCurrentLine()
+            FormatActions.pause(40_000)
+        }
+        let target = AXBridge.selectedText()
+        guard !target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            status = "Select some markdown first"
             return
         }
 
         let plan = MarkdownPlanner.plan(for: target)
         if plan == .noChange {
+            if !hadSelection {
+                FormatActions.collapseToEnd()
+            }
             status = "No markdown to expand"
             return
         }
@@ -386,39 +410,73 @@ final class AppState: ObservableObject {
     }
 
     func convertWholeNote() {
-        guard let note = currentNote else {
-            present(NotesBridgeError.noSelection)
-            return
-        }
-        do {
-            let prepared = try NotesBridge.prepareWholeNoteConversion(note)
-            let proceed = ConvertConfirm.confirmReplace(
-                noteName: note.name,
-                current: prepared.source,
-                after: prepared.preview
-            )
-            guard proceed else {
-                status = "Conversion cancelled"
-                return
+        guard !commandInFlight else { return }
+        commandInFlight = true
+        status = "Preparing conversion…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let note = try NotesBridge.peekSelection()
+                let prepared = try NotesBridge.prepareWholeNoteConversion(note)
+                Task { @MainActor in
+                    self.setCurrentNote(note)
+                    let proceed = ConvertConfirm.confirmReplace(
+                        noteName: note.name,
+                        current: prepared.source,
+                        after: prepared.preview
+                    )
+                    guard proceed else {
+                        self.commandInFlight = false
+                        self.status = "Conversion cancelled"
+                        return
+                    }
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            let latest = try NotesBridge.peekSelection()
+                            guard latest.id == note.id, latest.modified == note.modified else {
+                                throw NotesBridgeError.noteChanged
+                            }
+                            let confirmed = try NotesBridge.prepareWholeNoteConversion(latest)
+                            try NotesBridge.setBody(id: latest.id, html: confirmed.html)
+                            Task { @MainActor in
+                                self.commandInFlight = false
+                                self.status = "Converted note from Markdown"
+                            }
+                        } catch {
+                            Task { @MainActor in
+                                self.commandInFlight = false
+                                self.present(error)
+                            }
+                        }
+                    }
+                }
+            } catch {
+                Task { @MainActor in
+                    self.commandInFlight = false
+                    self.present(error)
+                }
             }
-            try NotesBridge.setBody(id: note.id, html: prepared.html)
-            status = "Converted note from Markdown"
-        } catch {
-            present(error)
         }
     }
 
     func copyMarkdown() {
-        guard let note = currentNote else {
-            present(NotesBridgeError.noSelection)
-            return
-        }
-        do {
-            let md = try NotesBridge.copyNoteAsMarkdown(note)
-            FormatActions.copyPlain(md)
-            status = "Copied Markdown"
-        } catch {
-            present(error)
+        guard !commandInFlight else { return }
+        commandInFlight = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let note = try NotesBridge.peekSelection()
+                let md = try NotesBridge.copyNoteAsMarkdown(note)
+                Task { @MainActor in
+                    self.setCurrentNote(note)
+                    FormatActions.copyPlain(md)
+                    self.commandInFlight = false
+                    self.status = "Copied Markdown"
+                }
+            } catch {
+                Task { @MainActor in
+                    self.commandInFlight = false
+                    self.present(error)
+                }
+            }
         }
     }
 
@@ -430,7 +488,7 @@ final class AppState: ObservableObject {
         stopLivePreview()
         lastPreviewHTML = ""
         if currentNote == nil, notesRunning {
-            setCurrentNote(try? NotesBridge.peekSelection())
+            peekSelectionAsync()
         }
         refreshPreviewAsync()
         previewTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
@@ -497,15 +555,27 @@ final class AppState: ObservableObject {
     }
 
     func refreshTOC() {
-        guard let note = currentNote else {
-            tocItems = []
-            return
-        }
-        do {
-            let html = try NotesBridge.body(of: note.id)
-            tocItems = MarkdownTyping.headings(inHTML: html)
-        } catch {
-            tocItems = []
+        tocGeneration += 1
+        let generation = tocGeneration
+        DispatchQueue.global(qos: .utility).async {
+            do {
+                let note = try NotesBridge.peekSelection()
+                if note.passwordProtected {
+                    throw NotesBridgeError.locked
+                }
+                let html = try NotesBridge.body(of: note.id)
+                let headings = MarkdownTyping.headings(inHTML: html)
+                Task { @MainActor in
+                    guard self.tocGeneration == generation else { return }
+                    self.setCurrentNote(note)
+                    self.tocItems = headings
+                }
+            } catch {
+                Task { @MainActor in
+                    guard self.tocGeneration == generation else { return }
+                    self.tocItems = []
+                }
+            }
         }
     }
 
@@ -517,26 +587,36 @@ final class AppState: ObservableObject {
     }
 
     func openNote(_ hit: NoteHit) {
-        quickOpenVisible = false
-        do {
-            try NotesBridge.show(id: hit.id)
-            status = hit.name
-        } catch {
-            present(error)
+        hideQuickOpen()
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try NotesBridge.show(id: hit.id)
+                Task { @MainActor in
+                    self.status = hit.name
+                }
+            } catch {
+                Task { @MainActor in
+                    self.present(error)
+                }
+            }
         }
-        overlayNow()
     }
 
     func insertTemplate(_ hit: NoteHit) {
-        templatePickerVisible = false
-        do {
-            let html = try NotesBridge.body(of: hit.id)
-            FormatActions.pasteHTML(html)
-            status = "Inserted \(hit.name)"
-        } catch {
-            present(error)
+        hideTemplates()
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let html = try NotesBridge.body(of: hit.id)
+                Task { @MainActor in
+                    FormatActions.pasteHTML(html)
+                    self.status = "Inserted \(hit.name)"
+                }
+            } catch {
+                Task { @MainActor in
+                    self.present(error)
+                }
+            }
         }
-        overlayNow()
     }
 
     func insertDateTime() {

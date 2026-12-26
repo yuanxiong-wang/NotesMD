@@ -1,11 +1,13 @@
 import Foundation
 
 public struct NoteHeading: Equatable, Sendable, Identifiable {
+    public var index: Int
     public var level: Int
     public var text: String
-    public var id: String { "\(level)-\(text)" }
+    public var id: String { "\(index)-\(level)-\(text)" }
 
-    public init(level: Int, text: String) {
+    public init(index: Int = 0, level: Int, text: String) {
+        self.index = index
         self.level = level
         self.text = text
     }
@@ -27,7 +29,7 @@ public enum MarkdownTyping {
                 }
                 let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !cleaned.isEmpty {
-                    result.append(NoteHeading(level: level, text: cleaned))
+                    result.append(NoteHeading(index: result.count, level: level, text: cleaned))
                 }
             }
             i += 1

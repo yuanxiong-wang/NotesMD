@@ -88,7 +88,8 @@ Turn off **Launch with Apple Notes**, quit NotesMD, then delete `NotesMD.app`. E
 - `Sources/NotesMDCore` — Markdown ↔ Notes HTML, command planner
 - `Sources/NotesMD` — overlay UI, Accessibility, Apple Events
 - `Sources/NotesMDCheck` — small command-line checks for the Markdown converter
-- `Checks/PasteboardCheck.swift` — clipboard regression checks using a separate test clipboard; `make test` runs both sets of checks
+- `Checks/PasteboardCheck.swift` — clipboard regression checks using a separate test clipboard
+- `Checks/ProcessRunnerCheck.swift` — process output and timeout checks; `make test` runs all three sets of checks
 
 ```bash
 make test
