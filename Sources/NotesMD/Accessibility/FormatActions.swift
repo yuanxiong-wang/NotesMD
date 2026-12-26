@@ -74,13 +74,13 @@ enum FormatActions {
             || AXBridge.clickMenu(path: [formatMenuAliases, style.menuAliases])
     }
 
-    static func pasteHTML(_ html: String, completion: (@escaping () -> Void)? = nil) {
+    static func pasteHTML(_ html: String, completion: (() -> Void)? = nil) {
         enqueuePaste {
             borrowPasteboard(write: { NSPasteboard.general.writeHTML(html) }, completion: completion)
         }
     }
 
-    static func pastePlain(_ text: String, completion: (@escaping () -> Void)? = nil) {
+    static func pastePlain(_ text: String, completion: (() -> Void)? = nil) {
         enqueuePaste {
             borrowPasteboard(write: {
                 let pasteboard = NSPasteboard.general
@@ -169,7 +169,7 @@ enum FormatActions {
         next()
     }
 
-    private static func borrowPasteboard(write: () -> Void, completion: (@escaping () -> Void)?) {
+    private static func borrowPasteboard(write: () -> Void, completion: (() -> Void)?) {
         let pasteboard = NSPasteboard.general
         let previous = pasteboard.backup()
         write()
