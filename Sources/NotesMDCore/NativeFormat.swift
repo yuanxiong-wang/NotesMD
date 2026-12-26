@@ -44,8 +44,38 @@ public enum NativeParagraphStyle: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    public var traditionalChineseMenuName: String {
+        switch self {
+        case .title: return "標題"
+        case .heading: return "小標題"
+        case .subheading: return "子標題"
+        case .body: return "內文"
+        case .monostyled: return "等寬樣式"
+        case .bulleted: return "項目符號列表"
+        case .dashed: return "破折號列表"
+        case .numbered: return "編號列表"
+        case .checklist: return "檢查表"
+        case .blockQuote: return "區塊引號"
+        }
+    }
+
+    public var japaneseMenuName: String {
+        switch self {
+        case .title: return "タイトル"
+        case .heading: return "見出し"
+        case .subheading: return "小見出し"
+        case .body: return "本文"
+        case .monostyled: return "等幅"
+        case .bulleted: return "箇条書きリスト"
+        case .dashed: return "ダッシュ付きリスト"
+        case .numbered: return "番号付きリスト"
+        case .checklist: return "チェックリスト"
+        case .blockQuote: return "ブロック引用"
+        }
+    }
+
     public var menuAliases: [String] {
-        [englishMenuName, chineseMenuName]
+        [englishMenuName, chineseMenuName, traditionalChineseMenuName, japaneseMenuName]
     }
 }
 
@@ -83,16 +113,30 @@ public enum NativeInlineStyle: String, CaseIterable, Sendable, Identifiable {
 
     public var menuAliases: [String] {
         switch self {
+        case .bold:
+            return [englishMenuName, chineseMenuName, "粗體", "ボールド", "太字"]
+        case .italic:
+            return [englishMenuName, chineseMenuName, "斜體", "イタリック"]
+        case .underline:
+            return [englishMenuName, chineseMenuName, "底線", "アンダーライン", "下線"]
+        case .strikethrough:
+            return [englishMenuName, chineseMenuName, "刪除線", "取り消し線"]
+        case .highlight:
+            return [englishMenuName, chineseMenuName, "重點標示", "ハイライト"]
         case .link:
-            return ["Add Link…", "Add Link...", "Add Link", "添加链接…", "添加链接..."]
-        default:
-            return [englishMenuName, chineseMenuName]
+            return [
+                "Add Link…", "Add Link...", "Add Link",
+                "添加链接…", "添加链接...",
+                "加入連結…", "加入連結...",
+                "リンクを追加…", "リンクを追加..."
+            ]
         }
     }
 }
 
 public enum MarkdownPlan: Sendable, Equatable {
     case applyParagraph(NativeParagraphStyle, replacement: String)
+    case applyChecklist(replacement: String, checked: Bool)
     case applyInline(NativeInlineStyle, replacement: String)
     case pasteHTML(String)
     case noChange
@@ -140,8 +184,8 @@ public enum MarkdownPlanner {
         if let rest = stripPrefix(trimmed, "> ") {
             return .applyParagraph(.blockQuote, replacement: rest)
         }
-        if let rest = stripTask(trimmed) {
-            return .applyParagraph(.checklist, replacement: rest)
+        if let task = stripTask(trimmed) {
+            return .applyChecklist(replacement: task.text, checked: task.checked)
         }
         if let rest = stripPrefix(trimmed, "- "), !rest.hasPrefix("[") {
             return .applyParagraph(.bulleted, replacement: rest)
@@ -177,12 +221,14 @@ public enum MarkdownPlanner {
         return String(line.dropFirst(prefix.count))
     }
 
-    private static func stripTask(_ line: String) -> String? {
-        let patterns = ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "* [X] "]
-        for prefix in patterns {
-            if line.hasPrefix(prefix) {
-                return String(line.dropFirst(prefix.count))
-            }
+    private static func stripTask(_ line: String) -> (text: String, checked: Bool)? {
+        let unchecked = ["- [ ] ", "* [ ] "]
+        let checked = ["- [x] ", "- [X] ", "* [x] ", "* [X] "]
+        for prefix in unchecked where line.hasPrefix(prefix) {
+            return (String(line.dropFirst(prefix.count)), false)
+        }
+        for prefix in checked where line.hasPrefix(prefix) {
+            return (String(line.dropFirst(prefix.count)), true)
         }
         return nil
     }

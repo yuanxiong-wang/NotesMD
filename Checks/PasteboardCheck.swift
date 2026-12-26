@@ -25,7 +25,8 @@ enum PasteboardCheck {
         let backup = pasteboard.backup()
         pasteboard.clearContents()
         pasteboard.setString("temporary paste", forType: .string)
-        backup.restore(to: pasteboard)
+        expect(backup.complete, "Backup dropped a readable clipboard type")
+        expect(backup.restore(to: pasteboard), "Could not restore clipboard items")
 
         let restored = pasteboard.pasteboardItems ?? []
         expect(restored.compactMap { $0.string(forType: .string) } == ["first", "second"], "Clipboard items or order changed")
@@ -36,7 +37,7 @@ enum PasteboardCheck {
         let empty = pasteboard.backup()
         pasteboard.setString("temporary paste", forType: .string)
 
-        empty.restore(to: pasteboard)
+        expect(empty.restore(to: pasteboard), "Could not restore an empty clipboard")
 
         expect(pasteboard.pasteboardItems?.isEmpty ?? true, "Empty clipboard was not restored")
         print("All clipboard checks passed.")

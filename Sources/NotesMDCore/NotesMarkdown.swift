@@ -152,18 +152,6 @@ public enum NotesMarkdown {
 
     public static func unescapeHTML(_ text: String) -> String {
         var result = text
-        let named: [(String, String)] = [
-            ("&nbsp;", " "),
-            ("&amp;", "&"),
-            ("&lt;", "<"),
-            ("&gt;", ">"),
-            ("&quot;", "\""),
-            ("&#39;", "'"),
-            ("&apos;", "'")
-        ]
-        for (from, to) in named {
-            result = result.replacingOccurrences(of: from, with: to)
-        }
         if let regex = try? NSRegularExpression(pattern: "&#(\\d+);") {
             let matches = regex.matches(in: result, range: NSRange(result.startIndex..., in: result))
             for match in matches.reversed() {
@@ -175,7 +163,35 @@ public enum NotesMarkdown {
                 }
             }
         }
+        let named: [(String, String)] = [
+            ("&nbsp;", " "),
+            ("&lt;", "<"),
+            ("&gt;", ">"),
+            ("&quot;", "\""),
+            ("&#39;", "'"),
+            ("&apos;", "'"),
+            ("&amp;", "&")
+        ]
+        for (from, to) in named {
+            result = result.replacingOccurrences(of: from, with: to)
+        }
         return result
+    }
+
+    public static func sanitizedURL(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let decoded = unescapeHTML(trimmed)
+            .replacingOccurrences(of: "\u{00a0}", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let schemeEnd = decoded.firstIndex(of: ":") else {
+            return escapeHTML(decoded)
+        }
+        let scheme = decoded[..<schemeEnd].lowercased()
+        let allowed = ["http", "https", "mailto", "notes", "applenotes"]
+        if allowed.contains(scheme) {
+            return escapeHTML(decoded)
+        }
+        return "#"
     }
 
     private enum ListKind: Equatable {
@@ -315,7 +331,7 @@ public enum NotesMarkdown {
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             result += ns.substring(with: NSRange(location: last, length: match.range.location - last))
             let label = ns.substring(with: match.range(at: 1))
-            let url = ns.substring(with: match.range(at: 2))
+            let url = sanitizedURL(ns.substring(with: match.range(at: 2)))
             result += "<a href=\"\(url)\">\(label)</a>"
             last = match.range.location + match.range.length
         }
@@ -333,7 +349,7 @@ public enum NotesMarkdown {
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             result += ns.substring(with: NSRange(location: last, length: match.range.location - last))
             let alt = ns.substring(with: match.range(at: 1))
-            let url = ns.substring(with: match.range(at: 2))
+            let url = sanitizedURL(ns.substring(with: match.range(at: 2)))
             result += "<img src=\"\(url)\" alt=\"\(alt)\">"
             last = match.range.location + match.range.length
         }

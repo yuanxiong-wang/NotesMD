@@ -15,8 +15,11 @@ build:
 
 test:
 	swift run --configuration debug notesmd-check
+	mkdir -p .build
 	swiftc Sources/NotesMD/Accessibility/PasteboardBackup.swift Checks/PasteboardCheck.swift -o .build/pasteboard-check
 	.build/pasteboard-check
+	swiftc Sources/NotesMD/Scripting/ProcessRunner.swift Checks/ProcessRunnerCheck.swift -o .build/process-runner-check
+	.build/process-runner-check
 
 app: build
 	mkdir -p $(MACOS) $(RESOURCES)

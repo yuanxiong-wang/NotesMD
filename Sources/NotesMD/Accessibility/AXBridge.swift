@@ -76,6 +76,43 @@ enum AXBridge {
         return status == .success
     }
 
+    /// Selects the caret's current line. Returns false if Notes does not expose line ranges.
+    @discardableResult
+    static func selectCurrentLine() -> Bool {
+        guard let focused = focusedElement() else { return false }
+        guard let rangeValue = attribute(focused, kAXSelectedTextRangeAttribute as String) else {
+            return false
+        }
+        var selected = CFRange()
+        let axRange = unsafeBitCast(rangeValue, to: AXValue.self)
+        guard AXValueGetValue(axRange, .cfRange, &selected) else { return false }
+
+        var lineRef: AnyObject?
+        let index = NSNumber(value: selected.location)
+        let lineStatus = AXUIElementCopyParameterizedAttributeValue(
+            focused,
+            kAXLineForIndexParameterizedAttribute as CFString,
+            index,
+            &lineRef
+        )
+        guard lineStatus == .success, let lineNumber = lineRef as? NSNumber else { return false }
+
+        var lineRangeRef: AnyObject?
+        let rangeStatus = AXUIElementCopyParameterizedAttributeValue(
+            focused,
+            kAXRangeForLineParameterizedAttribute as CFString,
+            lineNumber,
+            &lineRangeRef
+        )
+        guard rangeStatus == .success, let lineRangeRaw = lineRangeRef else { return false }
+        let lineRangeValue = unsafeBitCast(lineRangeRaw, to: AXValue.self)
+        return AXUIElementSetAttributeValue(
+            focused,
+            kAXSelectedTextRangeAttribute as CFString,
+            lineRangeValue
+        ) == .success
+    }
+
     private static var didEnableEnhanced = false
 
     static func enableEnhancedAccessibility() {

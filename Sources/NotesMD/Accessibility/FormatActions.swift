@@ -4,17 +4,38 @@ import NotesMDCore
 
 
 enum FormatActions {
-    static let formatMenuAliases = ["Format", "格式"]
-    static let fontMenuAliases = ["Font", "字体"]
+    static let formatMenuAliases = ["Format", "格式", "フォーマット", "Formatierung", "Formatage"]
+    static let fontMenuAliases = ["Font", "字体", "字體", "フォント", "Schrift", "Police"]
+
+    private static var pasteGeneration = 0
+    private static var pasteBusy = false
+    private static var pasteQueue: [() -> Void] = []
 
     static func applyParagraph(_ style: NativeParagraphStyle, activate: Bool = true) {
         if activate { NotesBridge.activate() }
-        usleep(activate ? 80_000 : 30_000)
+        pause(activate ? 80_000 : 30_000)
+        if let shortcut = paragraphShortcut(for: style) {
+            postKey(shortcut.0, flags: shortcut.1)
+            return
+        }
         _ = AXBridge.clickMenu(path: [formatMenuAliases, style.menuAliases])
+    }
+
+    static func markChecklistChecked() {
+        NotesBridge.activate()
+        pause(40_000)
+        postKey(CGKeyCode(kVK_ANSI_U), flags: [.maskCommand, .maskShift])
     }
 
     static func selectToLineStart() {
         postKey(CGKeyCode(kVK_LeftArrow), flags: [.maskCommand, .maskShift])
+    }
+
+    static func selectCurrentLine() {
+        if AXBridge.selectCurrentLine() { return }
+        postKey(CGKeyCode(kVK_LeftArrow), flags: .maskCommand)
+        pause(30_000)
+        postKey(CGKeyCode(kVK_RightArrow), flags: [.maskCommand, .maskShift])
     }
 
     static func collapseToEnd() {
@@ -27,19 +48,20 @@ enum FormatActions {
 
     static func findInNote(_ text: String) {
         NotesBridge.activate()
-        usleep(80_000)
+        pause(80_000)
         postKey(CGKeyCode(kVK_ANSI_F), flags: .maskCommand)
-        usleep(120_000)
-        pastePlain(text)
-        usleep(180_000)
-        postKey(CGKeyCode(kVK_Return), flags: [])
-        usleep(80_000)
-        postKey(CGKeyCode(kVK_Escape), flags: [])
+        pause(120_000)
+        pastePlain(text) {
+            pause(180_000)
+            postKey(CGKeyCode(kVK_Return), flags: [])
+            pause(80_000)
+            postKey(CGKeyCode(kVK_Escape), flags: [])
+        }
     }
 
     static func applyInline(_ style: NativeInlineStyle) {
         NotesBridge.activate()
-        usleep(80_000)
+        pause(80_000)
         if let key = keystroke(for: style) {
             postKey(key.0, flags: key.1)
             return
@@ -52,28 +74,19 @@ enum FormatActions {
             || AXBridge.clickMenu(path: [formatMenuAliases, style.menuAliases])
     }
 
-    static func pasteHTML(_ html: String) {
-        let pasteboard = NSPasteboard.general
-        let previous = pasteboard.backup()
-        pasteboard.writeHTML(html)
-        NotesBridge.activate()
-        usleep(100_000)
-        postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-            previous.restore(to: pasteboard)
+    static func pasteHTML(_ html: String, completion: (() -> Void)? = nil) {
+        enqueuePaste {
+            borrowPasteboard(write: { NSPasteboard.general.writeHTML(html) }, completion: completion)
         }
     }
 
-    static func pastePlain(_ text: String) {
-        let pasteboard = NSPasteboard.general
-        let previous = pasteboard.backup()
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        NotesBridge.activate()
-        usleep(100_000)
-        postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-            previous.restore(to: pasteboard)
+    static func pastePlain(_ text: String, completion: (() -> Void)? = nil) {
+        enqueuePaste {
+            borrowPasteboard(write: {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            }, completion: completion)
         }
     }
 
@@ -87,17 +100,20 @@ enum FormatActions {
         case .noChange:
             break
         case .applyParagraph(let style, let replacement):
-            if !AXBridge.replaceSelectedText(replacement) {
-                pastePlain(replacement)
-                usleep(180_000)
+            replaceThenApply(replacement) {
+                applyParagraph(style)
             }
-            applyParagraph(style)
+        case .applyChecklist(let replacement, let checked):
+            replaceThenApply(replacement) {
+                applyParagraph(.checklist)
+                if checked {
+                    markChecklistChecked()
+                }
+            }
         case .applyInline(let style, let replacement):
-            if !AXBridge.replaceSelectedText(replacement) {
-                pastePlain(replacement)
-                usleep(180_000)
+            replaceThenApply(replacement) {
+                applyInline(style)
             }
-            applyInline(style)
         case .pasteHTML(let html):
             pasteHTML(html)
         }
@@ -112,6 +128,79 @@ enum FormatActions {
         if let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false) {
             up.flags = flags
             up.post(tap: .cghidEventTap)
+        }
+    }
+
+    static func pause(_ microseconds: UInt32) {
+        let interval = TimeInterval(microseconds) / 1_000_000
+        if Thread.isMainThread {
+            RunLoop.current.run(until: Date().addingTimeInterval(interval))
+        } else {
+            Thread.sleep(forTimeInterval: interval)
+        }
+    }
+
+    private static func replaceThenApply(_ replacement: String, apply: () -> Void) {
+        if AXBridge.replaceSelectedText(replacement) {
+            apply()
+            return
+        }
+        pastePlain(replacement) {
+            pause(180_000)
+            apply()
+        }
+    }
+
+    private static func enqueuePaste(_ work: @escaping () -> Void) {
+        if pasteBusy {
+            pasteQueue.append(work)
+            return
+        }
+        pasteBusy = true
+        work()
+    }
+
+    private static func finishPaste() {
+        if pasteQueue.isEmpty {
+            pasteBusy = false
+            return
+        }
+        let next = pasteQueue.removeFirst()
+        next()
+    }
+
+    private static func borrowPasteboard(write: () -> Void, completion: (() -> Void)?) {
+        let pasteboard = NSPasteboard.general
+        let previous = pasteboard.backup()
+        write()
+        let borrowedChangeCount = pasteboard.changeCount
+        pasteGeneration += 1
+        let generation = pasteGeneration
+        NotesBridge.activate()
+        pause(100_000)
+        postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            if generation == pasteGeneration, pasteboard.changeCount == borrowedChangeCount {
+                previous.restore(to: pasteboard)
+            }
+            completion?()
+            finishPaste()
+        }
+    }
+
+    private static func paragraphShortcut(for style: NativeParagraphStyle) -> (CGKeyCode, CGEventFlags)? {
+        let shiftCommand: CGEventFlags = [.maskCommand, .maskShift]
+        switch style {
+        case .title: return (CGKeyCode(kVK_ANSI_T), shiftCommand)
+        case .heading: return (CGKeyCode(kVK_ANSI_H), shiftCommand)
+        case .subheading: return (CGKeyCode(kVK_ANSI_J), shiftCommand)
+        case .body: return (CGKeyCode(kVK_ANSI_B), shiftCommand)
+        case .monostyled: return (CGKeyCode(kVK_ANSI_M), shiftCommand)
+        case .bulleted: return (CGKeyCode(kVK_ANSI_7), shiftCommand)
+        case .dashed: return (CGKeyCode(kVK_ANSI_8), shiftCommand)
+        case .numbered: return (CGKeyCode(kVK_ANSI_9), shiftCommand)
+        case .checklist: return (CGKeyCode(kVK_ANSI_L), shiftCommand)
+        case .blockQuote: return (CGKeyCode(kVK_ANSI_Quote), .maskCommand)
         }
     }
 

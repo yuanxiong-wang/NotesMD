@@ -199,6 +199,7 @@ final class OverlayController {
         }
         let size = CGSize(width: 64, height: height)
         guard let frame = NotesWindowTracker.dockedToolbarFrame(toolbarSize: size) else {
+            toolbarPanel?.orderOut(nil)
             return
         }
         setFrameIfNeeded(toolbarPanel, frame)
