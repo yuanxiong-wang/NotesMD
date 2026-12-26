@@ -2,11 +2,10 @@ import SwiftUI
 
 struct PaletteView: View {
     @ObservedObject var state: AppState
-    @State private var query = ""
-    @State private var selected = 0
+    @ObservedObject var selection: PanelSelection
 
     private var matches: [AppCommand] {
-        CommandCatalog.palette.filter { $0.matches(query) }
+        CommandCatalog.palette.filter { $0.matches(selection.query) }
     }
 
     var body: some View {
@@ -15,7 +14,7 @@ struct PaletteView: View {
                 Image(systemName: "command")
                     .foregroundStyle(.secondary)
                 CommandSearchField(
-                    text: $query,
+                    text: $selection.query,
                     placeholder: "Run a command…  输入命令",
                     onMove: moveSelection,
                     onSubmit: runSelected,
@@ -33,14 +32,14 @@ struct PaletteView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(matches.enumerated()), id: \.element.id) { index, command in
-                            row(command, selected: index == selected)
+                            row(command, selected: index == selection.selected)
                                 .id(command.id)
                                 .onTapGesture { state.run(command) }
                         }
                     }
                     .padding(8)
                 }
-                .onChange(of: selected) { _, newValue in
+                .onChange(of: selection.selected) { _, newValue in
                     if matches.indices.contains(newValue) {
                         proxy.scrollTo(matches[newValue].id, anchor: .center)
                     }
@@ -49,7 +48,7 @@ struct PaletteView: View {
         }
         .frame(width: 520, height: 420)
         .background(.ultraThickMaterial)
-        .onAppear { selected = 0 }
+        .onAppear { selection.selected = 0 }
         .onPaletteKeys(enabled: state.paletteVisible) { key in
             switch key {
             case .up: moveSelection(-1)
@@ -58,17 +57,17 @@ struct PaletteView: View {
             case .cancel: state.hidePalette()
             }
         }
-        .onChange(of: query) { _, _ in selected = 0 }
+        .onChange(of: selection.query) { _, _ in selection.selected = 0 }
         .onChange(of: matches.count) { _, _ in
-            if selected >= matches.count {
-                selected = max(0, matches.count - 1)
+            if selection.selected >= matches.count {
+                selection.selected = max(0, matches.count - 1)
             }
         }
     }
 
     private func moveSelection(_ delta: Int) {
         guard !matches.isEmpty else { return }
-        selected = (selected + delta + matches.count) % matches.count
+        selection.selected = (selection.selected + delta + matches.count) % matches.count
     }
 
     private func row(_ command: AppCommand, selected: Bool) -> some View {
@@ -97,7 +96,7 @@ struct PaletteView: View {
     }
 
     private func runSelected() {
-        guard matches.indices.contains(selected) else { return }
-        state.run(matches[selected])
+        guard matches.indices.contains(selection.selected) else { return }
+        state.run(matches[selection.selected])
     }
 }

@@ -4,6 +4,23 @@ APP = $(DIST)/$(APP_NAME).app
 CONTENTS = $(APP)/Contents
 MACOS = $(CONTENTS)/MacOS
 RESOURCES = $(CONTENTS)/Resources
+
+# macOS 27 Command Line Tools ship the SDK without the SwiftUI macro plugin.
+# If Xcode is installed, build with it even when xcode-select still points at the CLT.
+CLT_SWIFTUI_PLUGIN := /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib
+XCODE_DEVELOPER := /Applications/Xcode.app/Contents/Developer
+NOTESMD_USING_XCODE :=
+ifeq ($(shell uname -s),Darwin)
+ifeq ($(wildcard $(CLT_SWIFTUI_PLUGIN)),)
+ifeq ($(shell /usr/bin/xcode-select -p 2>/dev/null),/Library/Developer/CommandLineTools)
+ifneq ($(wildcard $(XCODE_DEVELOPER)/usr/bin/swift),)
+export DEVELOPER_DIR := $(XCODE_DEVELOPER)
+NOTESMD_USING_XCODE := 1
+endif
+endif
+endif
+endif
+
 BIN = $(shell swift build -c release --show-bin-path)/$(APP_NAME)
 
 .PHONY: all build test app run clean icon
@@ -11,6 +28,9 @@ BIN = $(shell swift build -c release --show-bin-path)/$(APP_NAME)
 all: app
 
 build:
+ifeq ($(NOTESMD_USING_XCODE),1)
+	@echo "Using Xcode because the Command Line Tools are missing the SwiftUI macro plugin."
+endif
 	swift build -c release --product $(APP_NAME)
 
 test:

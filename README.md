@@ -32,7 +32,7 @@ Paragraph styles go through Notes’ own Format menu (Title / Heading / Subheadi
 
 ## Install
 
-Requires macOS 14+ and Swift command-line tools.
+Requires macOS 14+ and Swift command-line tools. If Xcode is installed, `make app` uses it when the Command Line Tools are missing the SwiftUI macro plugin.
 
 ```bash
 cd ~/NotesMD

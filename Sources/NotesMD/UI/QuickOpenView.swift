@@ -2,11 +2,10 @@ import SwiftUI
 
 struct QuickOpenView: View {
     @ObservedObject var state: AppState
-    @State private var query = ""
-    @State private var selected = 0
+    @ObservedObject var selection: PanelSelection
 
     private var matches: [NoteHit] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = selection.query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let source = state.noteIndex
         if q.isEmpty { return Array(source.prefix(40)) }
         return source.filter {
@@ -19,7 +18,7 @@ struct QuickOpenView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 CommandSearchField(
-                    text: $query,
+                    text: $selection.query,
                     placeholder: "Search notes and folders…  搜索笔记",
                     onMove: moveSelection,
                     onSubmit: openSelected,
@@ -46,14 +45,14 @@ struct QuickOpenView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(index == selected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .background(index == selection.selected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
                             .id(hit.id)
                             .onTapGesture { state.openNote(hit) }
                         }
                     }
                     .padding(8)
                 }
-                .onChange(of: selected) { _, value in
+                .onChange(of: selection.selected) { _, value in
                     if matches.indices.contains(value) {
                         proxy.scrollTo(matches[value].id, anchor: .center)
                     }
@@ -69,7 +68,7 @@ struct QuickOpenView: View {
         .frame(width: 480, height: 420)
         .background(.ultraThickMaterial)
         .onAppear {
-            selected = 0
+            selection.selected = 0
             state.refreshNoteIndexIfNeeded()
         }
         .onPaletteKeys(enabled: state.quickOpenVisible) { key in
@@ -80,21 +79,21 @@ struct QuickOpenView: View {
             case .cancel: state.hideQuickOpen()
             }
         }
-        .onChange(of: query) { _, _ in selected = 0 }
+        .onChange(of: selection.query) { _, _ in selection.selected = 0 }
         .onChange(of: matches.count) { _, _ in
-            if selected >= matches.count {
-                selected = max(0, matches.count - 1)
+            if selection.selected >= matches.count {
+                selection.selected = max(0, matches.count - 1)
             }
         }
     }
 
     private func moveSelection(_ delta: Int) {
         guard !matches.isEmpty else { return }
-        selected = (selected + delta + matches.count) % matches.count
+        selection.selected = (selection.selected + delta + matches.count) % matches.count
     }
 
     private func openSelected() {
-        guard matches.indices.contains(selected) else { return }
-        state.openNote(matches[selected])
+        guard matches.indices.contains(selection.selected) else { return }
+        state.openNote(matches[selection.selected])
     }
 }
