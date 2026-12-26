@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SlashView: View {
     @ObservedObject var state: AppState
-    @State private var selected = 0
+    @ObservedObject var selection: PanelSelection
 
     private var matches: [AppCommand] {
         CommandCatalog.slash.filter { $0.matches(state.slashQuery) }
@@ -41,14 +41,14 @@ struct SlashView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(index == selected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .background(index == selection.selected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
                             .id(command.id)
                             .onTapGesture { state.run(command) }
                         }
                     }
                     .padding(6)
                 }
-                .onChange(of: selected) { _, value in
+                .onChange(of: selection.selected) { _, value in
                     if matches.indices.contains(value) {
                         proxy.scrollTo(matches[value].id, anchor: .center)
                     }
@@ -57,7 +57,7 @@ struct SlashView: View {
         }
         .frame(width: 360, height: 320)
         .background(.ultraThickMaterial)
-        .onAppear { selected = 0 }
+        .onAppear { selection.selected = 0 }
         .onPaletteKeys(enabled: state.slashVisible) { key in
             switch key {
             case .up: moveSelection(-1)
@@ -66,21 +66,21 @@ struct SlashView: View {
             case .cancel: state.hideSlash()
             }
         }
-        .onChange(of: state.slashQuery) { _, _ in selected = 0 }
+        .onChange(of: state.slashQuery) { _, _ in selection.selected = 0 }
         .onChange(of: matches.count) { _, _ in
-            if selected >= matches.count {
-                selected = max(0, matches.count - 1)
+            if selection.selected >= matches.count {
+                selection.selected = max(0, matches.count - 1)
             }
         }
     }
 
     private func moveSelection(_ delta: Int) {
         guard !matches.isEmpty else { return }
-        selected = (selected + delta + matches.count) % matches.count
+        selection.selected = (selection.selected + delta + matches.count) % matches.count
     }
 
     private func runSelected() {
-        guard matches.indices.contains(selected) else { return }
-        state.run(matches[selected])
+        guard matches.indices.contains(selection.selected) else { return }
+        state.run(matches[selection.selected])
     }
 }

@@ -4,6 +4,9 @@ import SwiftUI
 @MainActor
 final class OverlayController {
     private let state: AppState
+    private let paletteSelection = PanelSelection()
+    private let slashSelection = PanelSelection()
+    private let quickOpenSelection = PanelSelection()
     private var toolbarPanel: NSPanel?
     private var palettePanel: NSPanel?
     private var slashPanel: NSPanel?
@@ -27,14 +30,23 @@ final class OverlayController {
         let capturing = state.isCapturingKeys
         let leaveChromeAlone = state.notesFrontmost && state.typing.isTyping && !capturing
 
+        if state.paletteVisible, palettePanel?.isVisible != true {
+            paletteSelection.reset()
+        }
         showKeyPanel(state.paletteVisible, panel: &palettePanel, size: NSSize(width: 520, height: 420)) {
-            PaletteView(state: self.state)
+            PaletteView(state: self.state, selection: self.paletteSelection)
+        }
+        if state.slashVisible, slashPanel?.isVisible != true {
+            slashSelection.reset()
         }
         showKeyPanel(state.slashVisible, panel: &slashPanel, size: NSSize(width: 360, height: 320)) {
-            SlashView(state: self.state)
+            SlashView(state: self.state, selection: self.slashSelection)
+        }
+        if state.quickOpenVisible, quickOpenPanel?.isVisible != true {
+            quickOpenSelection.reset()
         }
         showKeyPanel(state.quickOpenVisible, panel: &quickOpenPanel, size: NSSize(width: 480, height: 420)) {
-            QuickOpenView(state: self.state)
+            QuickOpenView(state: self.state, selection: self.quickOpenSelection)
         }
         showKeyPanel(state.templatePickerVisible, panel: &templatePanel, size: NSSize(width: 320, height: 280)) {
             TemplatePickerView(state: self.state)
