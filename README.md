@@ -64,12 +64,11 @@ NotesMD uses the macOS Accessibility API to follow the Notes window and selectio
 On macOS 27.3 and later, the separate **Accessibility** list is only for assistive apps such as screen readers, so NotesMD cannot be added there. macOS also no longer shows a prompt. Add NotesMD yourself:
 
 1. Open **System Settings → Privacy & Security → System & App Protection Override**.
-2. Click **+** and choose the copy of `NotesMD.app` you run.
-3. Click **Override System Protections**.
-4. Click **OK** beside each warning, click **Allow System & App Protection Override**, and enter your Mac password.
-5. Quit and reopen NotesMD.
+2. Click **+** and choose the copy of `NotesMD.app` you run. It may be listed under **Recently Requested**.
+3. Click **Choose Apps**, then click **+** and add **Notes**.
+4. Change Notes from **Ask First** to **Always** and click **Done**.
 
-The warnings describe what any app with this permission could do. NotesMD uses it only for Notes and its shortcuts. **Choose Apps** is not enough for this version: shortcuts and formatting keystrokes need the full permission.
+NotesMD then listens for its shortcuts and sends formatting keystrokes only to the Notes process. With **Ask First**, macOS keeps refusing that access until you approve it again. **Override System Protections** also works, but it is not required. To change the apps later, click **ⓘ** beside NotesMD.
 
 `make app` signs NotesMD with an ad-hoc signature, so macOS may treat each rebuild as a new app. If the permission stops working after a rebuild, remove NotesMD from the list with **−** and add it again.
 

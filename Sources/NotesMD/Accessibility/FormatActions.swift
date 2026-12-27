@@ -120,14 +120,21 @@ enum FormatActions {
     }
 
     static func postKey(_ key: CGKeyCode, flags: CGEventFlags) {
+        let notesOnly = AXBridge.usesNotesOnlyInput
+        let notesPID = notesOnly ? NotesBridge.pid : nil
+        if notesOnly && notesPID == nil { return }
         let source = CGEventSource(stateID: .hidSystemState)
-        if let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true) {
-            down.flags = flags
-            down.post(tap: .cghidEventTap)
-        }
-        if let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false) {
-            up.flags = flags
-            up.post(tap: .cghidEventTap)
+        for keyDown in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: keyDown) else {
+                continue
+            }
+            event.flags = flags
+            if let notesPID {
+                event.setIntegerValueField(.eventSourceUserData, value: KeyEventTap.syntheticMarker)
+                event.postToPid(notesPID)
+            } else {
+                event.post(tap: .cghidEventTap)
+            }
         }
     }
 

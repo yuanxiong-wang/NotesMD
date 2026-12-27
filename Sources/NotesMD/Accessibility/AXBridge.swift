@@ -1,11 +1,82 @@
 import AppKit
 import ApplicationServices
+import NotesMDCore
 
 enum AXBridge {
+    static let permissionPane = ControlPermissionPane.current
+
+    static let permissionLabels: PermissionLabels = {
+        let path = "/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex/Contents/Resources/Localizable.loctable"
+        let table = (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap {
+            try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
+        }
+        let languages = CFPreferencesCopyAppValue(
+            "AppleLanguages" as CFString,
+            "com.apple.systempreferences" as CFString
+        ) as? [String]
+        let available = table.map { Array($0.keys) } ?? []
+        let localizations = Bundle.preferredLocalizations(
+            from: available,
+            forPreferences: languages ?? Locale.preferredLanguages
+        )
+        return PermissionLabels(pane: permissionPane, table: table, localizations: localizations)
+    }()
+
+    // macOS 27.3 constants, looked up at run time so older SDKs can still build this.
+    private static let targetKey = systemString(
+        "kAXTrustedCheckOptionTargetBundleIdentifier",
+        fallback: "AXTrustedCheckOptionTargetBundleIdentifier"
+    )
+    private static let allApplications = systemString("kAXTrustedCheckTargetAllApplications", fallback: "*")
+
+    private static let accessLock = NSLock()
+    private static var lastAccess: ControlAccess?
+
     static func isTrusted(prompt: Bool) -> Bool {
+        let target = permissionPane.supportsPerAppAccess ? NotesBridge.bundleID : nil
+        return check(prompt: prompt, target: target)
+    }
+
+    static func access() -> ControlAccess {
+        let access: ControlAccess
+        if permissionPane.supportsPerAppAccess {
+            let allApps = check(prompt: false, target: allApplications)
+            let notes = allApps || check(prompt: false, target: NotesBridge.bundleID)
+            access = ControlAccess.resolve(allApps: allApps, notes: notes)
+        } else {
+            access = check(prompt: false, target: nil) ? .allApps : .none
+        }
+        accessLock.lock()
+        lastAccess = access
+        accessLock.unlock()
+        return access
+    }
+
+    /// True when system-wide keyboard events would be dropped.
+    static var usesNotesOnlyInput: Bool {
+        guard permissionPane.supportsPerAppAccess else { return false }
+        accessLock.lock()
+        let cached = lastAccess
+        accessLock.unlock()
+        return (cached ?? access()) != .allApps
+    }
+
+    private static func systemString(_ symbol: String, fallback: String) -> String {
+        guard permissionPane.supportsPerAppAccess,
+              let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbol),
+              let value = address.load(as: Unmanaged<CFString>?.self) else {
+            return fallback
+        }
+        return value.takeUnretainedValue() as String
+    }
+
+    private static func check(prompt: Bool, target: String?) -> Bool {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        let options = [key: prompt] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
+        var options: [String: Any] = [key: prompt]
+        if let target {
+            options[targetKey] = target
+        }
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 
     static func notesElement() -> AXUIElement? {
