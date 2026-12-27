@@ -45,11 +45,33 @@ Drag `dist/NotesMD.app` to `/Applications` if you want it to launch at login.
 ## First launch
 
 1. Open NotesMD from the menu bar (note icon).
-2. Grant **Accessibility** when asked, or use **Permissions…**
+2. Grant the permission that lets NotesMD work with Notes, or use **Permissions…**. The setting has a different name depending on your macOS version. See [Permissions](#permissions).
 3. Open **Notes**. macOS will ask to allow NotesMD to control Notes — choose **OK**.
 4. Select a note. The toolbar should appear beside the Notes window.
 
 NotesMD installs a background watcher so it starts when Apple Notes opens and quits when Notes quits. Turn this off from the menu bar item **Launch with Apple Notes**.
+
+## Permissions
+
+NotesMD uses the macOS Accessibility API to follow the Notes window and selection, and to handle its shortcuts. Find the setting in **System Settings → Privacy & Security**:
+
+| macOS | Setting |
+| --- | --- |
+| 27.3 and later | **System & App Protection Override** |
+| 27.0 – 27.2 | **Device Control and Data Access** |
+| 26 and earlier | **Accessibility** |
+
+On macOS 27.3 and later, the separate **Accessibility** list is only for assistive apps such as screen readers, so NotesMD cannot be added there. macOS also no longer shows a prompt. Add NotesMD yourself:
+
+1. Open **System Settings → Privacy & Security → System & App Protection Override**.
+2. Click **+** and choose the copy of `NotesMD.app` you run.
+3. Click **Override System Protections**.
+4. Click **OK** beside each warning, click **Allow System & App Protection Override**, and enter your Mac password.
+5. Quit and reopen NotesMD.
+
+The warnings describe what any app with this permission could do. NotesMD uses it only for Notes and its shortcuts. **Choose Apps** is not enough for this version: shortcuts and formatting keystrokes need the full permission.
+
+`make app` signs NotesMD with an ad-hoc signature, so macOS may treat each rebuild as a new app. If the permission stops working after a rebuild, remove NotesMD from the list with **−** and add it again.
 
 ## Shortcuts (while Notes is frontmost)
 
