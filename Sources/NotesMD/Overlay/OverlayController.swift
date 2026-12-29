@@ -7,6 +7,15 @@ final class OverlayController {
     private let paletteSelection = PanelSelection()
     private let slashSelection = PanelSelection()
     private let quickOpenSelection = PanelSelection()
+    private let toolbarReveal = RevealClock()
+    private let paletteReveal = RevealClock()
+    private let slashReveal = RevealClock()
+    private let quickOpenReveal = RevealClock()
+    private let templateReveal = RevealClock()
+    private let tocReveal = RevealClock()
+    private let previewReveal = RevealClock()
+    private var closingPanels = Set<ObjectIdentifier>()
+    private var toolbarWasVisible = false
     private var toolbarPanel: NSPanel?
     private var palettePanel: NSPanel?
     private var slashPanel: NSPanel?
@@ -33,29 +42,29 @@ final class OverlayController {
         if state.paletteVisible, palettePanel?.isVisible != true {
             paletteSelection.reset()
         }
-        showKeyPanel(state.paletteVisible, panel: &palettePanel, size: NSSize(width: 520, height: 420)) {
-            PaletteView(state: self.state, selection: self.paletteSelection)
+        showKeyPanel(state.paletteVisible, panel: &palettePanel, size: NSSize(width: 520, height: 420), reveal: paletteReveal) {
+            PaletteView(state: self.state, selection: self.paletteSelection, reveal: self.paletteReveal)
         }
         if state.slashVisible, slashPanel?.isVisible != true {
             slashSelection.reset()
         }
-        showKeyPanel(state.slashVisible, panel: &slashPanel, size: NSSize(width: 360, height: 320)) {
-            SlashView(state: self.state, selection: self.slashSelection)
+        showKeyPanel(state.slashVisible, panel: &slashPanel, size: NSSize(width: 360, height: 320), reveal: slashReveal) {
+            SlashView(state: self.state, selection: self.slashSelection, reveal: self.slashReveal)
         }
         if state.quickOpenVisible, quickOpenPanel?.isVisible != true {
             quickOpenSelection.reset()
         }
-        showKeyPanel(state.quickOpenVisible, panel: &quickOpenPanel, size: NSSize(width: 480, height: 420)) {
-            QuickOpenView(state: self.state, selection: self.quickOpenSelection)
+        showKeyPanel(state.quickOpenVisible, panel: &quickOpenPanel, size: NSSize(width: 480, height: 420), reveal: quickOpenReveal) {
+            QuickOpenView(state: self.state, selection: self.quickOpenSelection, reveal: self.quickOpenReveal)
         }
-        showKeyPanel(state.templatePickerVisible, panel: &templatePanel, size: NSSize(width: 320, height: 280)) {
-            TemplatePickerView(state: self.state)
+        showKeyPanel(state.templatePickerVisible, panel: &templatePanel, size: NSSize(width: 320, height: 280), reveal: templateReveal) {
+            TemplatePickerView(state: self.state, reveal: self.templateReveal)
         }
-        showOrHideHUD(state.tocVisible && state.notesFrontmost, panel: &tocPanel, size: NSSize(width: 260, height: 320), stacked: false) {
-            TOCView(state: self.state)
+        showOrHideHUD(state.tocVisible && state.notesFrontmost, panel: &tocPanel, size: NSSize(width: 260, height: 320), stacked: false, reveal: tocReveal) {
+            TOCView(state: self.state, reveal: self.tocReveal)
         }
-        showOrHideHUD(state.previewVisible && state.notesFrontmost, panel: &previewPanel, size: NSSize(width: 280, height: 420), stacked: true) {
-            MarkdownPreviewView(state: self.state)
+        showOrHideHUD(state.previewVisible && state.notesFrontmost, panel: &previewPanel, size: NSSize(width: 280, height: 420), stacked: true, reveal: previewReveal) {
+            MarkdownPreviewView(state: self.state, reveal: self.previewReveal)
         }
 
         if capturing || state.typing.isTyping {
@@ -67,14 +76,19 @@ final class OverlayController {
         if !leaveChromeAlone {
             let shouldShowToolbar = state.toolbarVisible && state.notesRunning && state.notesFrontmost && !capturing
             if shouldShowToolbar {
+                let opening = toolbarPanel?.isVisible != true || isClosing(toolbarPanel)
                 followNotesWindow()
-                if toolbarPanel?.isVisible != true {
+                if opening, NotesWindowTracker.frontNotesFrame() != nil {
                     toolbarPanel?.orderFrontRegardless()
+                    present(toolbarPanel, from: nil)
+                    toolbarReveal.begin()
                 }
+                toolbarWasVisible = NotesWindowTracker.frontNotesFrame() != nil
             } else if capturing {
                 toolbarPanel?.orderBack(nil)
-            } else {
-                toolbarPanel?.orderOut(nil)
+            } else if toolbarWasVisible {
+                dismiss(toolbarPanel)
+                toolbarWasVisible = false
             }
         }
 
@@ -114,22 +128,29 @@ final class OverlayController {
         _ visible: Bool,
         panel: inout NSPanel?,
         size: NSSize,
+        reveal: RevealClock,
         @ViewBuilder content: () -> V
     ) {
         if visible {
             if panel == nil {
                 panel = makeKeyPanel(size: size)
             }
-            if panel?.isVisible != true {
-                panel?.contentView = NSHostingView(rootView: content())
-                placeCentered(panel, size: size)
-            }
-            if panel?.isKeyWindow != true {
+            let opening = panel?.isVisible != true || isClosing(panel)
+            if opening {
+                let hosting = NSHostingView(rootView: content())
+                hosting.wantsLayer = true
+                hosting.layer?.backgroundColor = NSColor.clear.cgColor
+                panel?.contentView = hosting
+                placeMenu(panel, size: size)
+                reveal.begin()
+                present(panel, from: expansionAnchor(), makeKey: true)
+                state.menuAnchor = nil
+            } else if panel?.isKeyWindow != true {
                 NSApp.activate()
                 panel?.makeKeyAndOrderFront(nil)
             }
-        } else if panel?.isVisible == true {
-            panel?.orderOut(nil)
+        } else {
+            dismiss(panel)
         }
     }
 
@@ -138,22 +159,32 @@ final class OverlayController {
         panel: inout NSPanel?,
         size: NSSize,
         stacked: Bool,
+        reveal: RevealClock,
         @ViewBuilder content: () -> V
     ) {
         if visible {
             if panel == nil {
                 panel = makeHUDPanel(size: size)
             }
-            if panel?.isVisible != true {
-                setHUDContent(panel, content())
+            let opening = panel?.isVisible != true || isClosing(panel)
+            if opening {
+                setHUDContent(panel, content(), glass: true)
+                reveal.begin()
             }
             if let frame = accessoryFrame(size: size, stacked: stacked) {
-                setFrameIfNeeded(panel, frame)
-            } else if panel?.isVisible != true {
-                panel?.orderFrontRegardless()
+                if opening {
+                    panel?.setFrame(frame, display: false)
+                    present(panel, from: expansionAnchor())
+                    state.menuAnchor = nil
+                } else {
+                    setFrameIfNeeded(panel, frame)
+                }
+            } else if opening {
+                present(panel, from: expansionAnchor())
+                state.menuAnchor = nil
             }
-        } else if panel?.isVisible == true {
-            panel?.orderOut(nil)
+        } else {
+            dismiss(panel)
         }
     }
 
@@ -185,23 +216,40 @@ final class OverlayController {
         )
     }
 
-    private func placeCentered(_ panel: NSPanel?, size: NSSize) {
-        guard let screen = NSScreen.main?.visibleFrame else { return }
-        panel?.setFrame(
-            NSRect(
-                x: screen.midX - size.width / 2,
-                y: screen.midY - size.height / 2 + 60,
-                width: size.width,
-                height: size.height
-            ),
-            display: true
-        )
+    /// Opens beside the sidebar, level with the click that asked for the menu.
+    private func placeMenu(_ panel: NSPanel?, size: NSSize) {
+        guard let panel else { return }
+        let anchor = state.menuAnchor
+        let screen = NSScreen.screens.first { screen in
+            guard let anchor else { return false }
+            return screen.frame.contains(anchor)
+        }?.visibleFrame ?? NSScreen.main?.visibleFrame
+        guard let visible = screen else { return }
+
+        let origin: CGPoint
+        if let toolbar = toolbarPanel?.frame, toolbarPanel?.isVisible == true {
+            let opensRight = toolbar.midX >= (NotesWindowTracker.frontNotesFrame()?.midX ?? toolbar.midX)
+            let x = opensRight ? toolbar.maxX + 8 : toolbar.minX - 8 - size.width
+            let y = (anchor?.y ?? toolbar.midY) - size.height / 2
+            origin = CGPoint(
+                x: min(max(x, visible.minX + 8), visible.maxX - size.width - 8),
+                y: min(max(y, visible.minY + 8), visible.maxY - size.height - 8)
+            )
+        } else if let anchor {
+            origin = CGPoint(
+                x: min(max(anchor.x - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8),
+                y: min(max(anchor.y - size.height / 2, visible.minY + 8), visible.maxY - size.height - 8)
+            )
+        } else {
+            origin = CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2 + 60)
+        }
+        panel.setFrame(NSRect(origin: origin, size: size), display: false)
     }
 
     private func buildToolbar() {
         let panel = makeHUDPanel(size: NSSize(width: 64, height: 640))
         toolbarPanel = panel
-        setHUDContent(panel, ToolbarView(state: state))
+        setHUDContent(panel, ToolbarView(state: state, reveal: toolbarReveal), glass: true)
     }
 
     private func followNotesWindow() {
@@ -214,7 +262,23 @@ final class OverlayController {
             toolbarPanel?.orderOut(nil)
             return
         }
-        setFrameIfNeeded(toolbarPanel, frame)
+        guard let panel = toolbarPanel else { return }
+        let current = panel.frame
+        let moved = abs(current.minX - frame.minX) > 2
+            || abs(current.minY - frame.minY) > 2
+            || abs(current.width - frame.width) > 2
+            || abs(current.height - frame.height) > 2
+        if moved {
+            panel.setFrame(frame, display: false)
+            panel.invalidateShadow()
+        }
+    }
+
+    /// Click point, or the middle of the sidebar when the menu was opened from the keyboard.
+    private func expansionAnchor() -> CGPoint? {
+        if let anchor = state.menuAnchor { return anchor }
+        guard let toolbar = toolbarPanel, toolbar.isVisible else { return nil }
+        return CGPoint(x: toolbar.frame.midX, y: toolbar.frame.midY)
     }
 
     private func showOnboarding() {
@@ -277,19 +341,19 @@ final class OverlayController {
         panel.isReleasedWhenClosed = false
     }
 
-    private func setHUDContent<V: View>(_ panel: NSPanel?, _ view: V) {
+    private func setHUDContent<V: View>(_ panel: NSPanel?, _ view: V, glass: Bool = false) {
         guard let panel else { return }
         let hosting = NSHostingView(rootView: view)
         hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
-        wrapHUD(hosting, in: panel)
+        wrapHUD(hosting, in: panel, glass: glass)
     }
 
-    private func wrapHUD(_ view: NSView, in panel: NSPanel) {
+    private func wrapHUD(_ view: NSView, in panel: NSPanel, glass: Bool = false) {
         let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: panel.frame.size))
-        effect.material = .contentBackground
+        effect.material = glass ? .hudWindow : .contentBackground
         effect.blendingMode = .behindWindow
         effect.state = .active
-        effect.isEmphasized = true
+        effect.isEmphasized = !glass
         effect.wantsLayer = true
         effect.layer?.cornerRadius = chromeRadius
         effect.layer?.cornerCurve = .continuous
@@ -304,6 +368,95 @@ final class OverlayController {
         panel.invalidateShadow()
     }
 
+    private func isClosing(_ panel: NSPanel?) -> Bool {
+        guard let panel else { return false }
+        return closingPanels.contains(ObjectIdentifier(panel))
+    }
+
+    /// Grows the panel out of the click, or fades it in when there is no click.
+    private func present(_ panel: NSPanel?, from anchor: CGPoint?, makeKey: Bool = false) {
+        guard let panel else { return }
+        closingPanels.remove(ObjectIdentifier(panel))
+        panel.alphaValue = 1
+        if makeKey {
+            NSApp.activate()
+            panel.makeKeyAndOrderFront(nil)
+        } else if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
+
+        guard let view = panel.contentView else { return }
+        view.wantsLayer = true
+        guard let layer = view.layer else { return }
+        layer.removeAnimation(forKey: "notesmd.expand")
+        layer.removeAnimation(forKey: "notesmd.fade")
+
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if reduceMotion || anchor == nil {
+            layer.opacity = 0
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = reduceMotion ? 0.12 : 0.22
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "notesmd.fade")
+            layer.opacity = 1
+            return
+        }
+
+        let local = view.convert(panel.convertPoint(fromScreen: anchor!), from: nil)
+        let bounds = view.bounds
+        let unit = CGPoint(
+            x: bounds.width > 1 ? min(max(local.x / bounds.width, 0), 1) : 0.5,
+            y: bounds.height > 1 ? min(max(local.y / bounds.height, 0), 1) : 0.5
+        )
+        let oldAnchor = layer.anchorPoint
+        let oldPosition = layer.position
+        layer.anchorPoint = unit
+        layer.position = CGPoint(
+            x: oldPosition.x + (unit.x - oldAnchor.x) * bounds.width,
+            y: oldPosition.y + (unit.y - oldAnchor.y) * bounds.height
+        )
+
+        let scale = CABasicAnimation(keyPath: "transform")
+        scale.fromValue = CATransform3DMakeScale(0.18, 0.18, 1)
+        scale.toValue = CATransform3DIdentity
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        let group = CAAnimationGroup()
+        group.animations = [scale, fade]
+        group.duration = 0.38
+        group.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+        layer.add(group, forKey: "notesmd.expand")
+        layer.transform = CATransform3DIdentity
+        layer.opacity = 1
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak layer] in
+            guard let layer else { return }
+            layer.anchorPoint = oldAnchor
+            layer.position = oldPosition
+        }
+    }
+
+    private func dismiss(_ panel: NSPanel?) {
+        guard let panel, panel.isVisible else { return }
+        let id = ObjectIdentifier(panel)
+        if closingPanels.contains(id) { return }
+        closingPanels.insert(id)
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = reduceMotion ? 0.08 : 0.16
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            guard let self, self.closingPanels.contains(id) else { return }
+            panel.orderOut(nil)
+            panel.alphaValue = 1
+            self.closingPanels.remove(id)
+        })
+    }
+
     private func setFrameIfNeeded(_ panel: NSPanel?, _ rect: CGRect) {
         guard let panel else { return }
         let current = panel.frame
@@ -314,9 +467,6 @@ final class OverlayController {
         if moved {
             panel.setFrame(rect, display: false)
             panel.invalidateShadow()
-        }
-        if !panel.isVisible {
-            panel.orderFrontRegardless()
         }
     }
 }

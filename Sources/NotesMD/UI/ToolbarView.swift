@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ToolbarView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var reveal: RevealClock
 
     var body: some View {
         VStack(spacing: 0) {
@@ -10,11 +11,13 @@ struct ToolbarView: View {
                 .foregroundStyle(Color(red: 0.95, green: 0.78, blue: 0.18))
                 .frame(height: 28)
                 .padding(.bottom, 4)
+                .staggeredReveal(0, clock: reveal)
             Divider().opacity(0.35)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 2) {
-                    ForEach(buttonSpecs, id: \.id) { spec in
+                    ForEach(Array(buttonSpecs.enumerated()), id: \.element.id) { index, spec in
                         iconButton(spec)
+                            .staggeredReveal(index + 1, clock: reveal)
                     }
                 }
                 .padding(.vertical, 4)
@@ -23,7 +26,7 @@ struct ToolbarView: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 8)
         .frame(width: 64)
-        .background(Color.clear)
+        .background(GlassBackground(cornerRadius: 16, drawsMaterial: false))
     }
 
     private var buttonSpecs: [ToolbarButton] {
@@ -55,14 +58,17 @@ struct ToolbarView: View {
     }
 
     private func iconButton(_ item: ToolbarButton) -> some View {
-        Button(action: item.action) {
+        Button {
+            state.menuAnchor = NSEvent.mouseLocation
+            item.action()
+        } label: {
             Image(systemName: item.symbol)
                 .font(.system(size: 14, weight: .semibold))
                 .frame(width: 36, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityLabel(item.title)
         .help(item.title)
     }
@@ -90,6 +96,7 @@ struct ToolbarButton: Identifiable {
 
 struct MarkdownPreviewView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var reveal: RevealClock
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -112,6 +119,7 @@ struct MarkdownPreviewView: View {
                 .buttonStyle(.plain)
             }
             .padding(10)
+            .staggeredReveal(0, clock: reveal)
             Divider()
             ScrollView {
                 Text(state.markdownPreview.isEmpty ? "開啟一篇筆記以預覽 Markdown。" : state.markdownPreview)
@@ -120,9 +128,10 @@ struct MarkdownPreviewView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             }
+            .staggeredReveal(1, clock: reveal)
         }
         .frame(width: 280, height: 420)
-        .background(Color.clear)
+        .background(GlassBackground(cornerRadius: 16, drawsMaterial: false))
         .onAppear { state.refreshPreview() }
     }
 }
