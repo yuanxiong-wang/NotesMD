@@ -98,6 +98,28 @@ enum NotesMDCheck {
         expect("native table attachment allowed", NotesMarkdown.hasOnlyTableAttachments(inHTML: notesTable, attachmentCount: 1))
         expect("mixed attachments blocked", !NotesMarkdown.hasOnlyTableAttachments(inHTML: notesTable, attachmentCount: 2))
 
+        expect("pane before 27", ControlPermissionPane(major: 26, minor: 5) == .accessibility)
+        expect("pane 27.0", ControlPermissionPane(major: 27, minor: 0) == .deviceControl)
+        expect("pane 27.2", ControlPermissionPane(major: 27, minor: 2) == .deviceControl)
+        expect("pane 27.3", ControlPermissionPane(major: 27, minor: 3) == .protectionOverride)
+        expect("pane 28", ControlPermissionPane(major: 28, minor: 0).supportsPerAppAccess)
+        expect("access none", ControlAccess.resolve(allApps: false, notes: false) == .none)
+        expect("access notes only", ControlAccess.resolve(allApps: false, notes: true) == .notesOnly)
+        expect("access all apps", ControlAccess.resolve(allApps: true, notes: true) == .allApps)
+        expect("tap session", KeyTapTarget.resolve(access: .allApps, notesPID: nil) == .session)
+        expect("tap notes process", KeyTapTarget.resolve(access: .notesOnly, notesPID: 42) == .process(42))
+        expect("tap waits for notes", KeyTapTarget.resolve(access: .notesOnly, notesPID: nil) == .none)
+        expect("tap without access", KeyTapTarget.resolve(access: .none, notesPID: 42) == .none)
+        let fallbackLabels = PermissionLabels(pane: .protectionOverride, table: nil, localizations: [])
+        expect("labels fallback", fallbackLabels.pane == "System & App Protection Override" && fallbackLabels.always == "Always")
+        let table: [String: Any] = [
+            "en": ["ACCESSIBILITY": "Override", "ACCESSIBILITY_DESTINATION_ALLOWED": "Always"],
+            "fr": ["ACCESSIBILITY": "覆盖", "ACCESSIBILITY_ADD_CHOOSE_APPS": ["NSStringDeviceSpecificRuleType": ["mac": "选取"]]],
+        ]
+        let localized = PermissionLabels(pane: .protectionOverride, table: table, localizations: ["fr"])
+        expect("labels localized", localized.pane == "覆盖" && localized.chooseApps == "选取")
+        expect("labels missing key", localized.always == "Always")
+
         if failed == 0 {
             print("All checks passed.")
         } else {

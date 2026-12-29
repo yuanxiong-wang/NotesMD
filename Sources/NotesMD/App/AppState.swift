@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class AppState: ObservableObject {
     @Published var accessibilityTrusted = false
+    @Published var controlAccess: ControlAccess = .none
     @Published var notesRunning = false
     @Published var notesFrontmost = false
     @Published var currentNote: NoteRef?
@@ -75,7 +76,6 @@ final class AppState: ObservableObject {
         typing.onSlash = { [weak self] in self?.toggleSlash() }
         typing.onToolbar = { [weak self] in self?.toggleToolbar() }
         typing.onQuickOpen = { [weak self] in self?.toggleQuickOpen() }
-        typing.start()
         syncInputFlags()
 
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -88,19 +88,22 @@ final class AppState: ObservableObject {
     }
 
     func refreshPermissions() {
-        let trusted = AXBridge.isTrusted(prompt: false)
-        let gained = trusted && !accessibilityTrusted
-        accessibilityTrusted = trusted
-        if gained {
-            typing.stop()
-            typing.start()
-        }
+        let access = AXBridge.access()
+        publish(\.controlAccess, access)
+        publish(\.accessibilityTrusted, access.isGranted)
+        typing.update(access: access, notesPID: access == .notesOnly ? NotesBridge.pid : nil)
     }
 
     func requestAccessibility() {
         _ = AXBridge.isTrusted(prompt: true)
         refreshPermissions()
         Self.openAccessibilitySettings()
+    }
+
+    /// Lists NotesMD under Recently Requested without leaving the instructions.
+    func registerAccessibilityRequest() {
+        _ = AXBridge.isTrusted(prompt: true)
+        refreshPermissions()
     }
 
     static func openAccessibilitySettings() {
@@ -129,9 +132,12 @@ final class AppState: ObservableObject {
         )
         syncInputFlags()
 
-        if now.timeIntervalSince(lastPermissionCheck) > 5 {
+        let permissionInterval: TimeInterval = onboardingVisible && AXBridge.permissionPane.supportsPerAppAccess ? 0 : 5
+        if now.timeIntervalSince(lastPermissionCheck) > permissionInterval {
             lastPermissionCheck = now
             refreshPermissions()
+        } else if controlAccess == .notesOnly {
+            typing.update(access: controlAccess, notesPID: notesRunning ? NotesBridge.pid : nil)
         }
 
         guard notesRunning else {
@@ -721,7 +727,7 @@ enum CommandCatalog {
         AppCommand(id: "datetime", slashToken: "datetime", title: "Insert date & time", subtitle: "当前日期时间", shortcut: "", symbol: "calendar", kind: .datetime, keywords: ["date", "time", "now"], palette: false),
         AppCommand(id: "template", slashToken: "template", title: "Insert template", subtitle: "Templates / 模板 folder", shortcut: "", symbol: "doc.badge.plus", kind: .templates, keywords: ["tpl", "模板"], palette: false),
         AppCommand(id: "bar", title: "Toggle Toolbar", subtitle: "Dock next to Notes", shortcut: "⌘⇧M", symbol: "menubar.dock.rectangle", kind: .toggleToolbar, keywords: ["overlay"]),
-        AppCommand(id: "perm", title: "Permissions", subtitle: "Accessibility and Automation", shortcut: "", symbol: "lock.shield", kind: .permissions, keywords: ["tcc"])
+        AppCommand(id: "perm", title: "Permissions", subtitle: "\(AXBridge.permissionPane.name) and Automation", shortcut: "", symbol: "lock.shield", kind: .permissions, keywords: ["tcc"])
     ]
 
     static let palette = all.filter(\.palette)

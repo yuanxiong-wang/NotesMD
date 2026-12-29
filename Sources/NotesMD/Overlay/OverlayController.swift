@@ -284,7 +284,7 @@ final class OverlayController {
     private func showOnboarding() {
         if onboardingWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 440),
+                contentRect: NSRect(x: 0, y: 0, width: 580, height: 500),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
