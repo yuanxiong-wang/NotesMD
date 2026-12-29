@@ -3,6 +3,7 @@ import SwiftUI
 struct SlashView: View {
     @ObservedObject var state: AppState
     @ObservedObject var selection: PanelSelection
+    @ObservedObject var reveal: RevealClock
 
     private var matches: [AppCommand] {
         CommandCatalog.slash.filter { $0.matches(state.slashQuery) }
@@ -44,6 +45,7 @@ struct SlashView: View {
                             .background(index == selection.selected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
                             .id(command.id)
                             .onTapGesture { state.run(command) }
+                            .staggeredReveal(index, clock: reveal)
                         }
                     }
                     .padding(6)
@@ -56,8 +58,9 @@ struct SlashView: View {
             }
         }
         .frame(width: 360, height: 320)
-        .background(.ultraThickMaterial)
+        .background(GlassBackground(cornerRadius: 12))
         .onAppear { selection.selected = 0 }
+        .onChange(of: state.slashQuery) { _, _ in reveal.begin() }
         .onPaletteKeys(enabled: state.slashVisible) { key in
             switch key {
             case .up: moveSelection(-1)

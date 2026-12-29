@@ -3,6 +3,7 @@ import SwiftUI
 struct QuickOpenView: View {
     @ObservedObject var state: AppState
     @ObservedObject var selection: PanelSelection
+    @ObservedObject var reveal: RevealClock
 
     private var matches: [NoteHit] {
         let q = selection.query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -48,6 +49,7 @@ struct QuickOpenView: View {
                             .background(index == selection.selected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
                             .id(hit.id)
                             .onTapGesture { state.openNote(hit) }
+                            .staggeredReveal(index, clock: reveal)
                         }
                     }
                     .padding(8)
@@ -66,11 +68,12 @@ struct QuickOpenView: View {
             }
         }
         .frame(width: 480, height: 420)
-        .background(.ultraThickMaterial)
+        .background(GlassBackground(cornerRadius: 12))
         .onAppear {
             selection.selected = 0
             state.refreshNoteIndexIfNeeded()
         }
+        .onChange(of: selection.query) { _, _ in reveal.begin() }
         .onPaletteKeys(enabled: state.quickOpenVisible) { key in
             switch key {
             case .up: moveSelection(-1)

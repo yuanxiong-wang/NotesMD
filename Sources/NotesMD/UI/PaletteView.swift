@@ -3,6 +3,7 @@ import SwiftUI
 struct PaletteView: View {
     @ObservedObject var state: AppState
     @ObservedObject var selection: PanelSelection
+    @ObservedObject var reveal: RevealClock
 
     private var matches: [AppCommand] {
         CommandCatalog.palette.filter { $0.matches(selection.query) }
@@ -35,6 +36,7 @@ struct PaletteView: View {
                             row(command, selected: index == selection.selected)
                                 .id(command.id)
                                 .onTapGesture { state.run(command) }
+                                .staggeredReveal(index, clock: reveal)
                         }
                     }
                     .padding(8)
@@ -47,8 +49,9 @@ struct PaletteView: View {
             }
         }
         .frame(width: 520, height: 420)
-        .background(.ultraThickMaterial)
+        .background(GlassBackground(cornerRadius: 12))
         .onAppear { selection.selected = 0 }
+        .onChange(of: selection.query) { _, _ in reveal.begin() }
         .onPaletteKeys(enabled: state.paletteVisible) { key in
             switch key {
             case .up: moveSelection(-1)

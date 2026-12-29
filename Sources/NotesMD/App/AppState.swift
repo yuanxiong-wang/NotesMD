@@ -26,6 +26,8 @@ final class AppState: ObservableObject {
     @Published var noteIndexError: String?
     @Published var selectionBounds: CGRect?
     @Published var status = "Waiting for Notes"
+    /// Screen point of the sidebar click that opened the current menu.
+    var menuAnchor: CGPoint?
     var onOverlayTick: (() -> Void)?
 
     let typing = KeyEventTap()
